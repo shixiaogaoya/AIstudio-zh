@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.2.0 - 2026-12-18
+
+- 全面补齐工作台漏翻与悬浮提示：涵盖思考深度「极高」等下拉项提示、切换模型确认弹窗、解锁模型订阅/结算弹窗、实时语音库（2,000+ 音色筛选与分类）、语音合成与视频/图像参数菜单、Build 应用模板及控制台提示。
+- 补全 6 张新版模型卡片描述（Gemini Decision 1/2、Nano Banana 3、Gemini Transcribe 1 / Live 1、Gemini Live Duplex 1）与 4 条“新功能”卡片说明，并修复被页面拆分的多节点文案（如云端硬盘访问提示、数据使用政策与用量提示）。
+- 统一“思考深度”术语并修正部分已有提示的排版与误翻（如 `Build with Gemini anywhere`）。
+- 优化悬浮提示、下拉选项与确认弹窗的即时翻译机制，消除悬停或弹出时的英文闪烁。
+
 ## 4.1.1 - 2026-12-18
 
 - 保留 `Deep Research` 与 `Antigravity Agent` 产品专名（如 `Deep Research 预览版`、`Antigravity Agent 预览版`），使模型选择列表与全英文专名风格一致。

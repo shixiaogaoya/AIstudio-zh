@@ -322,8 +322,16 @@ function createMockDomEnv() {
 
     const storage = new Map();
     const registeredCommands = [];
+    let bodyObserverCallback = null;
     class MockMutationObserver {
-        observe() {}
+        constructor(callback) {
+            this.callback = callback;
+        }
+        observe(target) {
+            if (target === body) {
+                bodyObserverCallback = this.callback;
+            }
+        }
         disconnect() {}
     }
 
@@ -355,7 +363,19 @@ function createMockDomEnv() {
     sandbox.unsafeWindow = sandbox;
     sandbox.window.addEventListener = () => {};
 
-    return { sandbox, document, body, MockElement, MockText, registeredCommands };
+    return {
+        sandbox,
+        document,
+        body,
+        MockElement,
+        MockText,
+        registeredCommands,
+        triggerBodyMutation: (mutations) => {
+            if (bodyObserverCallback) {
+                bodyObserverCallback(mutations);
+            }
+        }
+    };
 }
 
 const env = createMockDomEnv();
@@ -377,6 +397,30 @@ const lookupCases = [
     ['Decisions', '决策'],
     ['Updated', '已更新'],
     ['Insert images、videos、audio或files', '插入图片、视频、音频或文件'],
+    ['Switching to this model will start a new chat. Do you want to continue?', '切换到此模型将开启新对话。确定要继续吗？'],
+    // v4.2.0 巡检补齐与术语统一回归
+    ['Even more reasoning depth for complex tasks', '面向复杂任务提供更深层次的推理能力'],
+    ['Set the thinking level', '设置思考深度'],
+    ['Thinking Level', '思考深度'],
+    ['This tool is not compatible with the current active tools.', '此工具与当前已启用的工具不兼容。'],
+    ['Background transparency mode for generated images', '生成图像的背景透明模式'],
+    ['Build with Gemini anywhere', '随时随地使用 Gemini 构建'],
+    ['Gemini 4 Neon needs a Google AI plan or a Gemini API key.', 'Gemini 4 Neon 需要开通 Google AI 订阅方案或关联 Gemini API 密钥。'],
+    ['Deep Research Preview (Apr-21-2026) is only available via a Google AI plan or pay per request with an API key. Upgrade to unlock higher limits, advanced features, and more.', 'Deep Research 预览版（2026年4月21日） 仅对 Google AI 订阅方案开放，或使用 API 密钥按次付费使用。升级即可解锁更高限额、高级功能与更多权限。'],
+    ['Open tools menu, 3 tools enabled', '打开工具菜单（已启用 3 项工具）'],
+    ['Generate Ctrl', '生成 Ctrl'],
+    ['Page 2', '第 2 页'],
+    ['View all 11', '查看全部 11 项'],
+    ['VOICE · Current voice · Fola', '语音 · 当前音色 · Fola'],
+    ['Favorite Fola', '收藏 Fola'],
+    ['Fola (Current)', 'Fola（当前）'],
+    ['Play preview of The Grizzled Detective', '播放 沧桑侦探 试听'],
+    ['See more actions for .dockerignore', '查看 .dockerignore 的更多操作'],
+    ['Featured. Gemini 4 Neon. Start a chat with Gemini 4 Neon. Opens sub-menu', '精选 · Gemini 4 Neon · 开始与 Gemini 4 Neon 对话（打开子菜单）'],
+    ['Allow Drive access', '允许访问云端硬盘'],
+    ['to view apps stored in Drive.', '以查看存储在云端硬盘中的应用。'],
+    ['Next-generation image generation and precision editing model with native alpha transparency, layer decomposition, object segmentation, and enhanced spatial control.', '新一代图像生成与精准编辑模型，支持原生 Alpha 透明通道、图层分解、对象分割与增强空间控制。'],
+    ['Peak requests per minute', '每分钟峰值请求数'],
     // 弯直引号通吃
     ['Your conversation won’t be saved', '您的对话不会被保存'],
     ["Your conversation won't be saved", '您的对话不会被保存'],
@@ -482,6 +526,16 @@ check(templateStr.includes('"Brand new untracked button": "",'), '导出词典�
 api.clearMissing();
 checkEqual(api.getMissing().length, 0, 'clearMissing 未清空列表');
 api.disableAudit();
+
+// 验证悬浮提示与弹层同步零延迟翻译（不等待 32ms 防抖）
+const overlayContainer = new MockElement('div');
+overlayContainer.className = 'cdk-overlay-container';
+const tooltipEl = new MockElement('mat-tooltip-component');
+tooltipEl.appendChild(new MockText('Even more reasoning depth for complex tasks'));
+overlayContainer.appendChild(tooltipEl);
+body.appendChild(overlayContainer);
+env.triggerBodyMutation([{ type: 'childList', target: overlayContainer, addedNodes: [tooltipEl] }]);
+checkEqual(tooltipEl.textContent, '面向复杂任务提供更深层次的推理能力', '悬浮提示与弹层未走同步即时翻译路径');
 
 // ---------------------------------------------------------------------------
 // 6. 上游更新解析器单元测试

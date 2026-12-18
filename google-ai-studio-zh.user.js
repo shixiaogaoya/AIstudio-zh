@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google AI Studio 汉化脚本
 // @namespace    https://github.com/shixiaogaoya
-// @version      4.1.1
+// @version      4.2.0
 // @description  对 Google AI Studio 登录态工作台进行全面汉化与性能优化，适配 2026-12 新版模型（Gemini 4 Neon/Hydrogen/Carbon、Live 1、Decision 2、Lyria 4、Nano Banana 3、Genie 4、Transcribe 1）与气泡布局，内置漏翻采集导出工具。
 // @author       shixiaogaoya
 // @match        https://aistudio.google.com/*
@@ -17,7 +17,7 @@
     'use strict';
 
     const pageWindow = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-    const SCRIPT_VERSION = '4.1.1';
+    const SCRIPT_VERSION = '4.2.0';
     const MAX_CACHE_SIZE = 5000;
     const AUDIT_STORAGE_KEY = 'aistudio_zh_audit';
     const AUDIT_MAX_ENTRIES = 600;
@@ -927,9 +927,9 @@
         "Lets Gemini use code to solve complex tasks": "允许 Gemini 运行代码以解决复杂任务，它不仅能帮你写出代码，还能当场运行这段代码，直接给出结果，不用你自己复制到别的软件里测试",
         "Function calling": "函数调用",
         "Grounding with Google Search": "Google 实时搜索",
-        "Use Google Search": "使用Google搜索,给 AI 装上了'互联网眼睛'，让它能在回答问题时自动搜索最新信息，而不只是依赖自己已有的知识",
+        "Use Google Search": "使用 Google 搜索：给 AI 装上了“互联网眼睛”，让它能在回答问题时自动搜索最新信息，而不只是依赖自己已有的知识。",
         "URL context": "URL 上下文",
-        "Browse the url context": "给AI递了一份'参考文档链接'，让它先去读取这个链接里的公开内容，再基于这些具体信息回答你的问题，不用你手动复制粘贴文档内容",
+        "Browse the url context": "浏览 URL 上下文：给 AI 递了一份“参考文档链接”，让它先去读取该链接里的公开内容，再基于具体信息回答问题，无需手动复制粘贴。",
         "Advanced settings": "高级设置",
         "Safety settings": "安全设置",
         "Adjust harmful response settings": "调整有害内容过滤设置",
@@ -1460,10 +1460,10 @@
         "Our advanced reasoning model, which excels at coding and complex reasoning tasks": "我们的高级推理模型，在编码和复杂推理任务中表现出色",
         "Gemini Robotics-ER 1.5 Preview": "Gemini Robotics-ER 1.5 预览版",
         "Gemini Robotics-ER, short for Gemini Robotics-Embodied Reasoning, is a thinking model that enhances robots' abilities to understand and interact with the physical world.": "Gemini Robotics-ER，即 Gemini 机器人具身推理的缩写，是一个思考模型，可增强机器人理解物理世界并与之交互的能力。",
-        "Set the thinking level": "设置思考级别",
+        "Set the thinking level": "设置思考深度",
         "Low": "低",
         "Medium": "中",
-        "Higher resolutions may provide better understanding but use more tokens.": "媒体清晰度档次：控制 AI 处理图或视频的清晰度，高 清显细节，低 快缺精细，默认 兼顾速度与细节。",
+        "Higher resolutions may provide better understanding but use more tokens.": "媒体清晰度档次：控制 AI 处理图片或视频的清晰度；「高」细节更丰富但消耗更多 Token，「低」更快但细节较少，「默认」兼顾速度与细节。",
         "Truncate response including partial string": "截断响应（包括部分字符串）",
         "Expand prompts history": "展开提示历史",
         "Generate Python code for a simple calculator app": "为简单计算器应用生成 Python 代码",
@@ -1531,7 +1531,7 @@
         "No API key selected": "未选择 API 密钥",
         "Response ready.": "回复已生成。",
         "Use Arrow Up and Arrow Down to select a turn, Enter to jump to it, and Escape to return to the chat.": "使用方向上键和下键选择轮次，按 Enter 跳转，按 Escape 返回聊天。",
-        "Thinking Level": "思考级别",
+        "Thinking Level": "思考深度",
         "Expand or collapse tools": "展开或折叠工具",
         "Expand or collapse advanced settings": "展开或折叠高级设置",
         "Source:": "来源：",
@@ -2112,6 +2112,7 @@
         "This model is not stable and may not be suitable for production use.": "此模型尚不稳定，可能不适合用于生产环境。",
         "Switch model?": "切换模型？",
         "Switching to this model will start a new chat. Content in current chat will be lost. Do you want to continue?": "切换到此模型将开启新对话，当前对话中的内容将会丢失。确定要继续吗？",
+        "Switching to this model will start a new chat. Do you want to continue?": "切换到此模型将开启新对话。确定要继续吗？",
         "Import from GitHub": "从 GitHub 导入",
         "Import from Google Drive": "从 Google 云端硬盘导入",
         "Insert images, videos, or files": "插入图片、视频或文件",
@@ -2466,6 +2467,165 @@
         "Gemini API Logs": "Gemini API 日志"
     });
 
+    // --- v4.2.0 全量交互巡检补齐（悬浮提示 / 升级弹窗 / 语音库 / 6 张新模型卡片 / 拆分 DOM 节点）---
+    Object.assign(translations, {
+        // 1. 运行设置悬浮提示、各模态控件与命令面板
+        "Even more reasoning depth for complex tasks": "面向复杂任务提供更深层次的推理能力",
+        "This tool is not compatible with the current active tools.": "此工具与当前已启用的工具不兼容。",
+        "Background transparency mode for generated images": "生成图像的背景透明模式",
+        "The type of environment to use": "要使用的运行环境类型",
+        "Sources to be mounted in the environment": "要挂载到环境中的数据源",
+        "Network configuration for the environment": "环境的网络配置",
+        "Google Search": "Google 搜索",
+        "Select an audio input device": "选择音频输入设备",
+        "Enter a prompt to generate a video": "输入提示词以生成视频",
+        "Image to Video": "图生视频",
+        "Reference to Video": "参考图生视频",
+        "Edit Video": "编辑视频",
+        "Extend Video": "扩展视频",
+        "Just dropped": "重磅上新",
+        "8K generation with native transparency": "支持原生透明通道的 8K 图像生成",
+        "All image models": "所有图像模型",
+        "Generate Ctrl": "生成 Ctrl",
+        "Generate Cmd": "生成 Cmd",
+        "Profile photo": "头像",
+        "Submit": "提交",
+        "Search for a shortcut": "搜索快捷键",
+        "Select a model...": "选择模型...",
+        "/shortcuts. Search for a shortcut": "/shortcuts · 搜索快捷键",
+        "/chat. Select a model...": "/chat · 选择模型...",
+        "Featured. Explore other models in the playground. See all available models": "精选 · 在实验室中探索其他模型 · 查看所有可用模型",
+
+        // 2. 解锁模型 / 升级订阅与 API 结算弹窗（含修复 "Build with Gemini anywhere" 泛化误翻）
+        "Do more in AI Studio": "在 AI Studio 中解锁更多能力",
+        "Google AI plan · Monthly subscription": "Google AI 方案 · 按月订阅",
+        "Google AI plan": "Google AI 方案",
+        "Monthly subscription": "按月订阅",
+        "Higher plan limits in AI Studio": "AI Studio 更高套餐限额",
+        "Premium models like Nano Banana and Omni": "Nano Banana、Omni 等进阶模型",
+        "More from Google": "更多 Google 服务",
+        "Gemini App, Flow, Gemini Notebook": "Gemini 应用、Flow 与 Gemini Notebook",
+        "More from Google Gemini App, Flow, Gemini Notebook": "更多 Google 服务：Gemini 应用、Flow 与 Gemini Notebook",
+        "One monthly price": "单一月付价格",
+        "simple and predictable": "清晰透明、易于预期",
+        "One monthly price simple and predictable": "单一月付价格，清晰透明、易于预期",
+        "Get a Google AI plan": "开通 Google AI 方案",
+        "Build with Gemini anywhere": "随时随地使用 Gemini 构建",
+        "Gemini API key · Pay as you go": "Gemini API 密钥 · 按量付费",
+        "Gemini API key": "Gemini API 密钥",
+        "Pay as you go": "按量付费",
+        "Same key, everywhere": "一个密钥，随处可用",
+        "AI Studio and your own apps": "通用于 AI Studio 与你自己的应用",
+        "Same key, everywhere AI Studio and your own apps": "一个密钥，随处可用：通用于 AI Studio 与你自己的应用",
+        "Every model & agent": "全系模型与代理",
+        "Gemini Live and Antigravity Agent": "包含 Gemini Live 与 Antigravity Agent",
+        "Every model & agent Gemini Live and Antigravity Agent": "全系模型与代理：包含 Gemini Live 与 Antigravity Agent",
+        "Higher rate limits": "更高速率限制",
+        "that scale with your API usage tier": "随 API 用量层级弹性扩展",
+        "Higher rate limits that scale with your API usage tier": "更高速率限制，随 API 用量层级弹性扩展",
+        "Built for production": "专为生产环境打造",
+        "with paid-tier service terms": "享受付费层级服务条款保障",
+        "Built for production with paid-tier service terms": "专为生产环境打造，享受付费层级服务条款保障",
+        "Set up API billing": "设置 API 结算",
+
+        // 3. 实时对话、2,000+ 语音库与 TTS 语音合成
+        "Talk naturally in real time over voice, camera, or screen share. Interrupt anytime or try an interactive app.": "通过语音、摄像头或屏幕共享自然实时对话，随时可打断，也可体验互动应用。",
+        "Start talking live": "开始实时对话",
+        "Stream my webcam": "开启我的摄像头流",
+        "Echo target language": "回放目标语言",
+        "VOICE": "语音",
+        "Current voice": "当前音色",
+        "Play current voice sample": "试听当前音色",
+        "Play voice sample": "试听音色",
+        "Search voices": "搜索音色",
+        "Search 2,000+ voices": "搜索 2,000+ 种音色",
+        "Available voices": "可用音色",
+        "Language": "语言",
+        "Gender": "性别",
+        "Style": "风格",
+        "Use case": "适用场景",
+        "Tutor": "导师",
+        "Commercial Voiceover": "商业配音",
+        "Instructional": "教学讲解",
+        "Podcast": "播客",
+        "Storyteller": "故事讲述",
+        "Digital Assistant": "数字助手",
+        "Call Center": "客服中心",
+        "Concierge": "礼宾顾问",
+        "Tech Support": "技术支持",
+        "Professional": "专业商务",
+        "Previous examples": "上一组示例",
+        "Next examples": "下一组示例",
+        "Previous voices": "上一组音色",
+        "Next voices": "下一组音色",
+        "Previous apps": "上一组应用",
+        "Next apps": "下一组应用",
+        "App pages": "应用分页",
+        "Text to speech": "文字转语音",
+        "Preview dialog audio": "试听对话音频",
+        "Add text to preview": "输入要试听的文本",
+        "Shaping…": "塑形中…",
+        "Thinking…": "思考中…",
+        "Working…": "处理中…",
+        "Composing…": "谱写中…",
+        "Weaving…": "编织中…",
+        "Solving…": "求解中…",
+        "Searching…": "搜索中…",
+        "<gasp> That's a great idea! <laugh> (Type '<' for tags)": "<gasp> 这主意太棒了！<laugh>（输入 '<' 插入音效标签）",
+        "The Grizzled Detective - Low, gravelly, world-weary noir narration.": "沧桑侦探 - 低沉沙哑、历经世故的黑色电影旁白。",
+        "The Meditation Guide - Airy, hushed, endlessly patient.": "冥想导师 - 轻柔空灵、极富耐心的引导声线。",
+        "The Hype Announcer - Booming, rapid, arena-sized energy.": "热血解说员 - 洪亮急促、充满赛场张力的激情播报。",
+        "The Regal Monarch - Measured, precise, quietly commanding.": "威严君主 - 沉稳精准、不怒自威的掌控语调。",
+        "The Late-Night DJ - Smooth, velvety, two-in-the-morning warm.": "深夜电台 DJ - 丝滑温润、如凌晨两点般温暖磁性的声线。",
+        "The Cheeky Sidekick - Bright, quick, mischief barely contained.": "俏皮搭档 - 明快机灵、藏不住调皮劲儿的活力语调。",
+        "The Mad Scientist - Erratic, nasal, gleefully unhinged.": "疯狂科学家 - 忽高忽低、略带鼻音、亢奋癫狂的声线。",
+
+        // 4. 拆分 DOM 节点、混翻标签、Build / 画廊与控制台提示
+        "Allow Drive access": "允许访问云端硬盘",
+        "Allow access to Google Drive to load Prompts.": "允许访问 Google 云端硬盘以加载提示词。",
+        "Allow access": "允许访问",
+        "to view apps stored in Drive.": "以查看存储在云端硬盘中的应用。",
+        "data use policy": "数据使用政策",
+        "Temporary chat Your conversation won't be saved automatically": "临时对话 · 你的对话不会被自动保存",
+        "Usage data may take up to 15 minutes to update. Usage information displayed is for the API and does not reflect AI Studio usage, which is offered free of charge (when no API key is selected). For latency/traffic data & method filtering please visit the": "用量数据最多可能有 15 分钟更新延迟。此处显示的是 API 用量，不包含 AI Studio 界面中的免费使用（未选择 API 密钥时免费）。如需延迟/流量数据与方法筛选，请访问",
+        "Insert images或files": "插入图片或文件",
+        "Add attachment": "添加附件",
+        "Voice input": "语音输入",
+        "Filter apps": "筛选应用",
+        "Filter your apps": "筛选我的应用",
+        "Explore gallery": "探索画廊",
+        "Create new app": "创建新应用",
+        "Search gallery": "搜索应用画廊",
+        "Share the app": "分享应用",
+        "Default to fullscreen": "默认全屏显示",
+        "Copy link to app": "复制应用链接",
+        "Export options": "导出选项",
+        "Download as .zip file": "下载为 .zip 文件",
+        "Files": "文件",
+        "Peak requests per minute": "每分钟峰值请求数",
+        "Peak input tokens per minute": "每分钟峰值输入 Token 数",
+        "Peak requests per day": "每日峰值请求数",
+        "View and manage settings": "查看并管理设置",
+        "Gemini API log settings": "Gemini API 日志设置",
+        "Transform any business Google Drive folder, Google Sheet, Excel (.xlsx) workbook, or CSV ledger into an interactive financial story, explorer, and natural-language query studio.": "将任意业务 Google 云端硬盘文件夹、Google 表格、Excel (.xlsx) 工作簿或 CSV 账本转化为交互式财务报告、数据浏览器与自然语言查询工作台。",
+        "An autonomous illustrated storybook & dramatized classic audiobook studio powered by the Gemini Managed Agent and the Gemini API CLI across the Gemini model catalog.": "由 Gemini Managed Agent 与 Gemini API CLI 驱动、调用全系 Gemini 模型的自动化插画故事书与有声剧工坊。",
+        "AI Data Analyst delivers interactive data analytics and insights. Upload CSVs, ask a question, and let Gemini Managed Agents autonomously analyze it.": "AI 数据分析师提供交互式数据分析与洞察。上传 CSV 并提出问题，即可由 Gemini Managed Agent 自主完成分析。",
+        "An interactive data visualization and editorial dashboard template built with responsive SVG charts, live filters, scrollytelling columns, and accessible data tables.": "交互式数据可视化与叙事仪表盘模板，内置响应式 SVG 图表、实时筛选器、滚动叙事分栏与无障碍数据表格。",
+
+        // 5. 全部 6 张漏翻模型卡片描述、4 张 What's New 描述与周期表 Titanium 标签
+        "Fast, calibrated yes/no, choice, and rubric decisions across text, images, audio, video, and PDFs.": "跨文本、图像、音频、视频与 PDF 的快速、经校准的是/否判断、多选与评分量表决策模型。",
+        "Frontier model for calibrated yes/no, choice, and rubric decisions across text, images, audio, video, and PDFs.": "面向文本、图像、音频、视频与 PDF 的前沿级经校准是/否判断、多选与评分量表决策模型。",
+        "Next-generation image generation and precision editing model with native alpha transparency, layer decomposition, object segmentation, and enhanced spatial control.": "新一代图像生成与精准编辑模型，支持原生 Alpha 透明通道、图层分解、对象分割与增强空间控制。",
+        "High-accuracy speech-to-text model for pre-recorded audio up to 8 hours, with word-level timestamps, speaker diarization, custom vocabulary, and smart transcription.": "面向最长 8 小时预录音频的高精度语音转文字模型，支持词级时间戳、说话人分离、自定义词表与智能转写。",
+        "Full-duplex audio-visual model for real-time voice, camera, and screen conversations with backchanneling, seamless barge-in, and live visual understanding.": "全双工音视频模型，支持语音、摄像头与屏幕实时对话，具备自然附和反馈、无缝打断与实时视觉理解能力。",
+        "Low-latency, real-time streaming speech-to-text model with interim transcripts, tunable end-of-speech detection, 8 kHz telephony support, custom vocabulary, and smart transcription.": "低延迟实时流式语音转文字模型，支持中间转写结果、可调语音结束检测、8 kHz 电话音频、自定义词表与智能转写。",
+        "Generate and edit videos from 3 to 15 seconds with native audio, stronger character and subject consistency, and 4K upscaling. Available to AI Pro, AI Ultra and paid API key users.": "支持生成与编辑 3 至 15 秒含原生音频的视频，提供更强的角色与主体一致性以及 4K 超分放大。面向 AI Pro、AI Ultra 与付费 API 密钥用户开放。",
+        "Prompt custom voices from scratch, direct two-speaker dialogue, and trigger natural vocal bursts.": "通过提示词从零定制专属音色、导演双人对话，并触发自然的人声情绪爆发。",
+        "Our advanced, full-song generative model offering enhanced audio fidelity and vocal clarity, optimized for precise prompt adherence and rich musical arrangements.": "我们先进的完整歌曲生成模型，提供更高的音频保真度与人声清晰度，针对精准提示词遵循与丰富编曲进行了优化。",
+        "Our next-generation Flash model, offering enhanced thinking capabilities, advanced multimodal reasoning, and high performance is now available.": "我们的新一代 Flash 模型现已推出，带来更强的思考能力、进阶多模态推理与出色性能。",
+        "Titanium, element 22, Gemini Titanium, Only available for cyber defenders, opens announcement in a new tab": "Titanium，第 22 号元素 – Gemini Titanium（仅面向网络防御人员开放，将在新标签页打开公告）"
+    });
+
 
 
     const defaultValueTranslations = new Map([
@@ -2511,8 +2671,12 @@
             replacement: "最高支持 $1。超过 $2 Token 的回复会自动分段继续生成，因此耗时更长。"
         },
         {
-            regex: /^(.+?) is only available with a Google AI plan, or pay per request with an API key\. Upgrade for expanded model access, higher limits, advanced features, and more\.?$/i,
-            replacement: (_, modelName) => `${translateModelName(modelName)} 仅对 Google AI 订阅方案开放，或使用 API 密钥按次付费使用。升级即可获得更多模型访问权限、更高限额、高级功能等。`
+            regex: /^(.+?) is only available (?:with|via) a Google AI plan,?\s+or pay per request with an API key\.\s*Upgrade (?:for expanded model access,\s*higher limits|to unlock higher limits), advanced features, and more\.?$/i,
+            replacement: (_, modelName) => `${translateModelName(modelName)} 仅对 Google AI 订阅方案开放，或使用 API 密钥按次付费使用。升级即可解锁更高限额、高级功能与更多权限。`
+        },
+        {
+            regex: /^(.+?) needs a Google AI plan or a Gemini API key\.?$/i,
+            replacement: (_, modelName) => `${translateModelName(modelName)} 需要开通 Google AI 订阅方案或关联 Gemini API 密钥。`
         },
         {
             regex: /^This model is deprecated and will be shut down on (.+?);\s*please switch to (.+?)\.?$/i,
@@ -2535,6 +2699,30 @@
 
         // 2. 特定界面动态组件（先于宽泛 Open/Manage 规则）
         { regex: /^Open app debug panel to view (\d+) logs?$/, replacement: "打开应用调试面板（查看 $1 条日志）" },
+        { regex: /^Open tools menu,\s*(\d+)\s+tools?\s+enabled$/i, replacement: "打开工具菜单（已启用 $1 项工具）" },
+        {
+            regex: /^Featured\.\s*(.+?)\.\s*Start a chat with (.+?)\.\s*Opens sub-menu$/,
+            replacement: (_, m1, m2) => `精选 · ${translateModelName(m1)} · 开始与 ${translateModelName(m2)} 对话（打开子菜单）`
+        },
+        { regex: /^Page (\d+)$/, replacement: "第 $1 页" },
+        { regex: /^View all (\d+)$/, replacement: "查看全部 $1 项" },
+        { regex: /^VOICE\s*·\s*Current voice\s*·\s*(.+)$/, replacement: "语音 · 当前音色 · $1" },
+        {
+            regex: /^Favorite (.+)$/,
+            replacement: (full, name) => isSafeTemplateTarget(name, 40) ? `收藏 ${name}` : full
+        },
+        {
+            regex: /^(.+?) \(Current\)$/,
+            replacement: (full, name) => isSafeTemplateTarget(name, 40) ? `${name}（当前）` : full
+        },
+        {
+            regex: /^Play preview of (.+)$/,
+            replacement: (full, name) => isSafeTemplateTarget(name, 60) ? `播放 ${translations[name] || name} 试听` : full
+        },
+        {
+            regex: /^See more actions for (.+)$/,
+            replacement: (full, target) => (target && target.length <= 80 && !/[\n;!?]|\.\s/.test(target)) ? `查看 ${target} 的更多操作` : full
+        },
         { regex: /^Create music with Lyria$/i, replacement: "使用 Lyria 创作音乐" },
         { regex: /^Text to Speech(?: and| &) Music$/i, replacement: "文字转语音与音乐" },
         { regex: /^Explore our text to speech and music generation models\.?$/i, replacement: "探索我们的文字转语音与音乐生成模型。" },
@@ -2611,6 +2799,7 @@
             }
         },
         { regex: /^Run\s+(Ctrl|Cmd|⌘)(.*)$/, replacement: "运行 $1$2" },
+        { regex: /^Generate\s+(Ctrl|Cmd|⌘)(.*)$/, replacement: "生成 $1$2" },
         { regex: /^Recent activity\.\s*(.+?)\.\s*Chat session$/, replacement: "最近活动 · $1 · 聊天会话" },
         { regex: /^Recent activity\.\s*(.+?)\.\s*Vibe coding session$/, replacement: "最近活动 · $1 · 氛围编程会话" },
         { regex: /^(.+?)\s*·\s*Chat session$/, replacement: "$1 · 聊天会话" },
@@ -3448,9 +3637,40 @@
         attributeFilter: TRANSLATABLE_ATTRS
     };
 
+    const IMMEDIATE_OVERLAY_SELECTOR = '.cdk-overlay-container, #cdk-describedby-message-container, mat-tooltip-component, [role="tooltip"], [role="listbox"], [role="menu"], [role="dialog"]';
+
     let mutationTimeout;
     let pendingMutations = [];
     let lastObservedHref = '';
+
+    function isImmediateOverlayNode(node) {
+        if (!node) return false;
+        const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+        return !!(el && el.closest && el.closest(IMMEDIATE_OVERLAY_SELECTOR));
+    }
+
+    function flushMutationSets(addedRoots, charTargets, attrTargets) {
+        for (const node of addedRoots) {
+            let ancestor = node.parentNode;
+            let covered = false;
+            while (ancestor) {
+                if (addedRoots.has(ancestor)) {
+                    covered = true;
+                    break;
+                }
+                ancestor = ancestor.parentNode;
+            }
+            if (!covered) {
+                walkAndTranslate(node);
+            }
+        }
+        for (const target of charTargets) {
+            translateNode(target);
+        }
+        for (const target of attrTargets) {
+            translateNode(target);
+        }
+    }
 
     function scheduleFullSweep() {
         setTimeout(() => {
@@ -3462,7 +3682,54 @@
     }
 
     const observer = new MutationObserver((mutations) => {
-        pendingMutations.push(...mutations);
+        const immediateAdded = new Set();
+        const immediateChars = new Set();
+        const immediateAttrs = new Set();
+
+        for (const mutation of mutations) {
+            if (mutation.type === 'childList') {
+                if (isImmediateOverlayNode(mutation.target)) {
+                    for (const node of mutation.addedNodes) {
+                        if (node && node.isConnected !== false) {
+                            immediateAdded.add(node);
+                        }
+                    }
+                } else {
+                    const deferredNodes = [];
+                    for (const node of mutation.addedNodes) {
+                        if (!node || node.isConnected === false) continue;
+                        if (isImmediateOverlayNode(node)) {
+                            immediateAdded.add(node);
+                        } else {
+                            deferredNodes.push(node);
+                        }
+                    }
+                    if (deferredNodes.length > 0) {
+                        pendingMutations.push({ type: 'childList', target: mutation.target, addedNodes: deferredNodes });
+                    }
+                }
+            } else if (mutation.type === 'characterData') {
+                if (isImmediateOverlayNode(mutation.target)) {
+                    immediateChars.add(mutation.target);
+                } else {
+                    pendingMutations.push(mutation);
+                }
+            } else if (mutation.type === 'attributes') {
+                if (isImmediateOverlayNode(mutation.target)) {
+                    immediateAttrs.add(mutation.target);
+                } else {
+                    pendingMutations.push(mutation);
+                }
+            }
+        }
+
+        // 悬浮提示、下拉选项、菜单与确认弹窗直接同步翻译，消除 32ms 防抖导致的英文闪烁
+        if (immediateAdded.size > 0 || immediateChars.size > 0 || immediateAttrs.size > 0) {
+            flushMutationSets(immediateAdded, immediateChars, immediateAttrs);
+        }
+
+        if (pendingMutations.length === 0) return;
+
         clearTimeout(mutationTimeout);
         mutationTimeout = setTimeout(() => {
             const batchMutations = pendingMutations;
@@ -3493,27 +3760,7 @@
                 }
             }
 
-            for (const node of addedRoots) {
-                let ancestor = node.parentNode;
-                let covered = false;
-                while (ancestor) {
-                    if (addedRoots.has(ancestor)) {
-                        covered = true;
-                        break;
-                    }
-                    ancestor = ancestor.parentNode;
-                }
-                if (!covered) {
-                    walkAndTranslate(node);
-                }
-            }
-
-            for (const target of charTargets) {
-                translateNode(target);
-            }
-            for (const target of attrTargets) {
-                translateNode(target);
-            }
+            flushMutationSets(addedRoots, charTargets, attrTargets);
         }, 32);
     });
 
