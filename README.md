@@ -4,11 +4,12 @@
 
 ## 安装
 
-- GitHub Releases 安装与版本下载：<https://github.com/shixiaogaoya/AIstudio-zh/releases>
-- GitHub Raw 一键安装与自动更新：<https://raw.githubusercontent.com/shixiaogaoya/AIstudio-zh/main/google-ai-studio-zh.user.js>
-- 上游原版 Greasy Fork：<https://greasyfork.org/zh-CN/scripts/556804>
+- **Greasy Fork（推荐，自动同步更新）**：<https://greasyfork.org/zh-CN/scripts/605783>
+- **GitHub 最新 Release 一键安装（自动跟随最新版本）**：<https://github.com/shixiaogaoya/AIstudio-zh/releases/latest/download/google-ai-studio-zh.user.js>
+- **GitHub Raw 主分支直装（随 `main` 自动更新）**：<https://raw.githubusercontent.com/shixiaogaoya/AIstudio-zh/main/google-ai-studio-zh.user.js>
+- **历史版本归档**：<https://github.com/shixiaogaoya/AIstudio-zh/releases>
 
-已配置 Greasy Fork Webhook 自动同步与 GitHub Releases 自动发版；无论从 GitHub Releases、GitHub Raw 还是 Greasy Fork 安装，脚本管理器都会自动识别来源并检查更新。
+> 提示：以上前三种安装入口均可自动检查更新；请勿从带具体版本号的 Release 附件链接（如 `/releases/download/v4.1.0/...`）安装或本地手动新建粘贴，以免后续无法自动更新。
 
 ## 本次覆盖重点
 

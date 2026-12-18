@@ -28,7 +28,7 @@ node scripts/check-upstream-updates.mjs --dry-run
 1. 修改 `google-ai-studio-zh.user.js`，在 UserScript 头部递增 `@version`。
 2. 在 `CHANGELOG.md` 顶部追加对应版本条目（格式 `## X.Y.Z - YYYY-MM-DD`）。
 3. 本地运行 `node scripts/validate.mjs` 确保全部校验通过后推送到 `main`。
-4. `.github/workflows/ci.yml` 自动跑校验；`.github/workflows/release.yml` 在 `main` 上自动打 `vX.Y.Z` Tag 并发布附带 `google-ai-studio-zh.user.js` 资产的 GitHub Release；Greasy Fork（脚本 ID 556804）通过 Webhook 自动同步。
+4. `.github/workflows/ci.yml` 自动跑校验；`.github/workflows/release.yml` 在 `main` 上自动打 `vX.Y.Z` Tag 并发布附带 `google-ai-studio-zh.user.js` 资产的 GitHub Release；Greasy Fork（脚本 ID 605783）通过 Webhook 自动同步。
 5. `.github/workflows/upstream-monitor.yml` 每周一自动抓取官方 `https://aistudio.google.com/docs/changelog.md`，发现晚于 `CHANGELOG.md` 顶部日期的条目时自动创建/更新带 `upstream-update` 标签的提醒 Issue。
 
 `@version` 与 `CHANGELOG.md` 顶部版本必须完全一致；**不要**在头部重新添加 `@downloadURL` / `@updateURL`（已按 Greasy Fork 自动同步要求移除）。
