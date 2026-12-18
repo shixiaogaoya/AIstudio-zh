@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.1.1 - 2026-12-18
+
+- 保留 `Deep Research` 与 `Antigravity Agent` 产品专名（如 `Deep Research 预览版`、`Antigravity Agent 预览版`），使模型选择列表与全英文专名风格一致。
+- 修复模型标题括号内连字符日期（如 `Apr-21-2026`）未转换为中文日期的问题，统一显示为 `2026年4月21日`。
+
 ## 4.1.0 - 2026-12-18
 
 - 适配 2026-12 新版模型与界面：新增 Gemini 4 Neon、Gemini Live 1 / Live Duplex 1、Gemini Decision 2、Nano Banana 3、Lyria 4、Genie 4、Gemini Transcribe 1、新版「对话布局（气泡 / 经典）」设置、冰湖特效开关、智能体控制台与新版应用画廊文案。

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google AI Studio 汉化脚本
 // @namespace    https://github.com/shixiaogaoya
-// @version      4.1.0
+// @version      4.1.1
 // @description  对 Google AI Studio 登录态工作台进行全面汉化与性能优化，适配 2026-12 新版模型（Gemini 4 Neon/Hydrogen/Carbon、Live 1、Decision 2、Lyria 4、Nano Banana 3、Genie 4、Transcribe 1）与气泡布局，内置漏翻采集导出工具。
 // @author       shixiaogaoya
 // @match        https://aistudio.google.com/*
@@ -17,7 +17,7 @@
     'use strict';
 
     const pageWindow = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-    const SCRIPT_VERSION = '4.1.0';
+    const SCRIPT_VERSION = '4.1.1';
     const MAX_CACHE_SIZE = 5000;
     const AUDIT_STORAGE_KEY = 'aistudio_zh_audit';
     const AUDIT_MAX_ENTRIES = 600;
@@ -1764,7 +1764,7 @@
         "Toggle viewing raw output": "切换原始输出模式",
 
         // 模型选择器
-        "Antigravity Agent Preview": "Antigravity 代理预览版",
+        "Antigravity Agent Preview": "Antigravity Agent 预览版",
         "Search for a model or agent": "搜索模型或代理",
 
         // 模型选择器 - Antigravity 代理详情
@@ -1842,6 +1842,10 @@
                 (_, month, day, year) => `${year}年${monthNameToNumber(month)}月${parseInt(day, 10)}日`
             )
             .replace(
+                /(Jan|January|Feb|February|Mar|March|Apr|April|May|Jun|June|Jul|July|Aug|August|Sep|Sept|September|Oct|October|Nov|November|Dec|December)-(\d{1,2})-(\d{4})/gi,
+                (_, month, day, year) => `${year}年${monthNameToNumber(month)}月${parseInt(day, 10)}日`
+            )
+            .replace(
                 /(Jan|January|Feb|February|Mar|March|Apr|April|May|Jun|June|Jul|July|Aug|August|Sep|Sept|September|Oct|October|Nov|November|Dec|December)\s+(\d{4})/gi,
                 (_, month, year) => `${year}年${monthNameToNumber(month)}月`
             )
@@ -1857,14 +1861,8 @@
         if (translations[clean]) return translations[clean];
 
         let m;
-        if ((m = clean.match(/^Deep Research Max Preview \((.+)\)$/i))) {
-            return `深度研究 Max 预览版（${translateEnglishDateFragments(m[1])}）`;
-        }
-        if ((m = clean.match(/^Deep Research Preview \((.+)\)$/i))) {
-            return `深度研究预览版（${translateEnglishDateFragments(m[1])}）`;
-        }
-        if ((m = clean.match(/^(.+?) Preview \((Jan|January|Feb|February|Mar|March|Apr|April|May|Jun|June|Jul|July|Aug|August|Sep|Sept|September|Oct|October|Nov|November|Dec|December)-(\d{1,2})-(\d{4})\)$/i))) {
-            return `${translateModelName(m[1])} 预览版（${m[4]}年${monthNameToNumber(m[2])}月${parseInt(m[3], 10)}日）`;
+        if ((m = clean.match(/^(.+?) Preview \(([^)]+)\)$/i))) {
+            return `${translateModelName(m[1])} 预览版（${translateEnglishDateFragments(m[2].trim())}）`;
         }
         if ((m = clean.match(/^(.+?) Streaming Preview$/i))) {
             return `${translateModelName(m[1])} 流式预览版`;
@@ -1959,7 +1957,7 @@
         "Agents": "代理",
         "Our agent for long-running context gathering & synthesis tasks, optimized for speed and efficiency.": "我们的长时上下文收集与综合任务代理，针对速度和效率进行了优化。",
         "Our SOTA agent for long-running context gathering & synthesis tasks, optimized for maximum search exhaustiveness and report comprehensiveness.": "我们的 SOTA 长时上下文收集与综合任务代理，针对最大搜索穷尽度和报告完整度进行了优化。",
-        "Updated Deep Research Agents": "深度研究代理已更新",
+        "Updated Deep Research Agents": "Deep Research Agent 已更新",
         "Build with our new, SOTA deep research agents which offer significantly higher report quality, visual outputs, and deeper integrations with your existing data and tools, including MCPs support.": "使用我们全新的 SOTA 深度研究代理进行构建，获得显著更高的报告质量、可视化输出，并与您现有的数据和工具（包括 MCP 支持）实现更深入集成。",
         "Generate fast, natural speech with Gemini 3.1 Flash TTS. Apply new expressive audio tags for complete, easy-to-steer narration control.": "使用 Gemini 3.1 Flash TTS 快速生成自然语音。应用新的表现力音频标签，实现完整且易控制的旁白。",
         "Google DeepMind's most capable open models": "Google DeepMind 最强大的开放模型",
@@ -2243,9 +2241,9 @@
 
         // 6. Agent 工作台 (Antigravity Agent / Deep Research / 环境、网络白名单与 Token 上限)
         "Selected model": "当前所选模型",
-        "Select Antigravity agent harness model": "选择 Antigravity 代理底层模型",
+        "Select Antigravity agent harness model": "选择 Antigravity Agent 底层模型",
         "Pricing is based on the configured model.": "定价基于所配置的底层模型。",
-        "Antigravity Agent Preview is available via an API key. Link an API key to get started.": "Antigravity 代理预览版需通过 API 密钥使用。请先关联 API 密钥以开始使用。",
+        "Antigravity Agent Preview is available via an API key. Link an API key to get started.": "Antigravity Agent 预览版需通过 API 密钥使用。请先关联 API 密钥以开始使用。",
         "Start typing a prompt to see what our agents can do": "输入提示词，体验我们的智能体能做什么",
         "Set up token cap": "设置 Token 上限",
         "Show agent disclaimer": "显示代理免责声明",
@@ -2653,9 +2651,7 @@
         },
 
         // 3. 泛化模型与功能模板（按具体到宽泛排序）
-        { regex: /^Deep Research Max Preview \((.+)\)$/i, replacement: (_, d) => `深度研究 Max 预览版（${translateEnglishDateFragments(d)}）` },
-        { regex: /^Deep Research Preview \((.+)\)$/i, replacement: (_, d) => `深度研究预览版（${translateEnglishDateFragments(d)}）` },
-        { regex: /^(.+?) Preview \((Jan|January|Feb|February|Mar|March|Apr|April|May|Jun|June|Jul|July|Aug|August|Sep|Sept|September|Oct|October|Nov|November|Dec|December)-(\d{1,2})-(\d{4})\)$/i, replacement: (_, name, month, day, year) => `${translateModelName(name)} 预览版（${year}年${monthNameToNumber(month)}月${parseInt(day, 10)}日）` },
+        { regex: /^(.+?) Preview \(([^)]+)\)$/i, replacement: (_, name, dateStr) => `${translateModelName(name)} 预览版（${translateEnglishDateFragments(dateStr.trim())}）` },
         {
             regex: /^Introducing (.+)$/,
             replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('重磅推出', translateModelName(m), '') : full
