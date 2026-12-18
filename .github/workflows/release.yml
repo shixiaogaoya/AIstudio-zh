@@ -61,12 +61,18 @@ jobs:
           }
 
           const changelog = fs.readFileSync('CHANGELOG.md', 'utf8');
-          const escapedVer = version.replace(/\./g, '\\.');
-          const sectionRe = new RegExp(`^##\\s+${escapedVer}(?:\\s+-\\s+[^\\r\\n]+)?\\r?\\n([\\s\\S]*?)(?=\\r?\\n##\\s+|\\s*$)`, 'm');
-          const secMatch = changelog.match(sectionRe);
-          const notes = secMatch && secMatch[1].trim()
-              ? secMatch[1].trim()
-              : `发布 Google AI Studio 汉化脚本 ${tag}`;
+          const lines = changelog.split(/\r?\n/);
+          const headerRe = new RegExp(`^##\\s+${version.replace(/\./g, '\\.')}(?:\\s+-\\s+.*)?$`);
+          const startIdx = lines.findIndex((line) => headerRe.test(line.trim()));
+          let endIdx = lines.length;
+          for (let i = startIdx + 1; i < lines.length; i += 1) {
+              if (/^##\s+/.test(lines[i])) {
+                  endIdx = i;
+                  break;
+              }
+          }
+          const extracted = startIdx >= 0 ? lines.slice(startIdx + 1, endIdx).join('\n').trim() : '';
+          const notes = extracted || `发布 Google AI Studio 汉化脚本 ${tag}`;
 
           const notesPath = '/tmp/release-notes.md';
           fs.writeFileSync(notesPath, `${notes}\n`, 'utf8');
