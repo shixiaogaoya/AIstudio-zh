@@ -1,0 +1,124 @@
+name: Upstream Changelog Monitor
+
+on:
+  schedule:
+    - cron: '0 1 * * 1'
+  workflow_dispatch:
+    inputs:
+      since:
+        description: '可选基线日期（YYYY-MM-DD，留空则自动读取 CHANGELOG.md 顶部日期）'
+        required: false
+        default: ''
+        type: string
+      dry_run:
+        description: '仅演练打印检测结果，不创建或修改 Issue'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  issues: write
+  contents: read
+
+concurrency:
+  group: upstream-monitor
+  cancel-in-progress: false
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check official Google AI Studio / Gemini API changelog
+        env:
+          INPUT_SINCE: ${{ inputs.since }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ARGS=(--output-json /tmp/upstream-check.json)
+          if [ -n "$INPUT_SINCE" ]; then
+            ARGS+=(--since "$INPUT_SINCE")
+          fi
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          node scripts/check-upstream-updates.mjs "${ARGS[@]}"
+
+          node --input-type=module - <<'EOF'
+          import fs from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+
+          const run = (cmd, args) =>
+              execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+          const data = JSON.parse(fs.readFileSync('/tmp/upstream-check.json', 'utf8'));
+          if (!data.hasUpdates) {
+              console.log('未检测到晚于基线的官方更新，结束流程。');
+              process.exit(0);
+          }
+
+          if (process.env.INPUT_DRY_RUN === 'true') {
+              console.log('dry_run=true：演练模式跳过创建/修改 Issue。');
+              process.exit(0);
+          }
+
+          try {
+              run('gh', [
+                  'label', 'create', 'upstream-update',
+                  '--color', '0E8A16',
+                  '--description', 'Google AI Studio / Gemini API 上游更新提醒',
+                  '--force'
+              ]);
+          } catch (err) {
+              console.warn(`创建/更新标签跳过: ${err.message}`);
+          }
+
+          const existingRaw = run('gh', [
+              'issue', 'list',
+              '--label', 'upstream-update',
+              '--state', 'all',
+              '--limit', '50',
+              '--json', 'number,title,body,state'
+          ]);
+          const existingIssues = JSON.parse(existingRaw || '[]');
+
+          const sameMarkerIssue = existingIssues.find(
+              (issue) => typeof issue.body === 'string' && issue.body.includes(data.marker)
+          );
+          if (sameMarkerIssue) {
+              console.log(`已存在相同更新指纹的 Issue #${sameMarkerIssue.number}（状态: ${sameMarkerIssue.state}），跳过创建。`);
+              process.exit(0);
+          }
+
+          const bodyPath = '/tmp/upstream-issue-body.md';
+          fs.writeFileSync(bodyPath, `${data.issueBody}\n`, 'utf8');
+
+          const openIssue = existingIssues.find((issue) => issue.state === 'OPEN');
+          if (openIssue) {
+              run('gh', [
+                  'issue', 'edit', String(openIssue.number),
+                  '--title', data.issueTitle,
+                  '--body-file', bodyPath
+              ]);
+              run('gh', [
+                  'issue', 'comment', String(openIssue.number),
+                  '--body', `检测到新的上游更新（最新日期 \`${data.latestUpstreamDate}\`，指纹 \`${data.fingerprint}\`），已自动刷新本 Issue 清单。`
+              ]);
+              console.log(`已更新既有未关闭 Issue #${openIssue.number}`);
+          } else {
+              const createdUrl = run('gh', [
+                  'issue', 'create',
+                  '--title', data.issueTitle,
+                  '--body-file', bodyPath,
+                  '--label', 'upstream-update'
+              ]);
+              console.log(`已创建新的上游更新提醒 Issue: ${createdUrl}`);
+          }
+          EOF

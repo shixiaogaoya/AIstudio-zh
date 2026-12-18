@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.1.0 - 2026-12-18
+
+- 适配 2026-12 新版模型与界面：新增 Gemini 4 Neon、Gemini Live 1 / Live Duplex 1、Gemini Decision 2、Nano Banana 3、Lyria 4、Genie 4、Gemini Transcribe 1、新版「对话布局（气泡 / 经典）」设置、冰湖特效开关、智能体控制台与新版应用画廊文案。
+- 清理并重构词典与正则引擎：去除 26 处重复与冲突词条、高危短词及冗余模板条目，泛化模型卡片/解锁提示/停用通知与全量定价行匹配，并强化新版对话气泡与音乐提示流的文本保护。
+- 新增内置漏翻采集与导出工具（默认关闭，支持油猴菜单或 `Alt + Shift + L` 呼出）：自动过滤账号/密钥/模型 ID 等敏感与噪音信息，支持一键复制或导出词典模板与 JSON 报告。
+- 新增零依赖本地校验脚本与 GitHub Actions 自动化流程：支持自动校验发版并附带脚本资产创建 GitHub Release，同时每周定时巡检官方更新日志并自动创建更新提醒 Issue。
+
 ## 4.0.0 - 2026-11-16
 
 - 全面适配 2026-11 登录态工作台新版模型与界面：Gemini 4 Hydrogen / Carbon / Argon、Gemini Omni 1.2 / 1.1 视频、Nano Banana 2.1 / 2 Lite、Gemini 3.8 Flash / TTS / Live、Gemini Decision 1、Robotics-ER 2、Lyria 3.5 及 Gemma 4。

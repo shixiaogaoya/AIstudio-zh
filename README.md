@@ -4,22 +4,39 @@
 
 ## 安装
 
+- GitHub Releases 安装与版本下载：<https://github.com/shixiaogaoya/AIstudio-zh/releases>
 - GitHub Raw 一键安装与自动更新：<https://raw.githubusercontent.com/shixiaogaoya/AIstudio-zh/main/google-ai-studio-zh.user.js>
 - 上游原版 Greasy Fork：<https://greasyfork.org/zh-CN/scripts/556804>
 
-已配置 Greasy Fork Webhook 自动同步；无论从 Greasy Fork 还是上方 GitHub Raw 链接安装，脚本管理器都会自动识别来源并检查更新。
+已配置 Greasy Fork Webhook 自动同步与 GitHub Releases 自动发版；无论从 GitHub Releases、GitHub Raw 还是 Greasy Fork 安装，脚本管理器都会自动识别来源并检查更新。
 
 ## 本次覆盖重点
 
-- AI Studio 登录态新版工作台：Playground / Chat、Build Apps（`Default / Plan / Max` 模式）、History、API Keys / Dashboard 与命令面板（`Ctrl + /`）。
-- 2026-11 新版模型与模态：Gemini 4 系列、Gemini Omni 1.2 / 1.1、Nano Banana 2.1、Gemini 3.8 Flash / TTS / Live、Gemini Decision 1、Robotics-ER 2、Lyria 3.5、Gemma 4 及托管代理（Antigravity Agent / Deep Research）。
-- 动态日期、Token、层级、限时优惠价格、安全设置、网络白名单与用量等常见 UI 文案。
+- AI Studio 登录态新版工作台：Playground（气泡 / 经典布局与冰湖特效）、Build Apps（`Default / Plan / Max` 模式、应用画廊与产物区）、Live 实时音视频、Speech、Music、History、Agent 控制台、API Keys / Dashboard 与命令面板（`Ctrl + /`）。
+- 2026-12 新版模型与模态：Gemini 4 Neon / Hydrogen / Carbon、Gemini Live 1 / Live Duplex 1、Gemini Decision 1 / 2、Nano Banana 3 / 2.1、Lyria 4 / 3.5、Genie 4、Gemini Omni 1.2、Gemini Transcribe 1、Robotics-ER 2、Gemma 4 及托管代理（Antigravity Agent / Deep Research）。
+- 动态日期、Token、层级、全模态与会话分钟定价行、模型停用公告、安全设置、网络白名单与用量等常见 UI 文案。
 
-## 发版流程
+## 内置漏翻采集工具
 
-1. 修改 `google-ai-studio-zh.user.js` 并递增 `@version`。
-2. 同步更新 `CHANGELOG.md`。
-3. 推送到 `shixiaogaoya/AIstudio-zh` 的 `main` 分支，GitHub Webhook 会自动触发 Greasy Fork 同步更新。
+脚本内置默认关闭的零侵入漏翻采集面板，方便在界面改版时快速定位遗漏的英文文案：
+
+- 点击脚本管理器扩展菜单中的 **「打开/关闭 漏翻采集面板」**，或在页面内按 `Alt + Shift + L` 呼出右下角悬浮面板。
+- 支持一键扫描当前页面、实时采集动态弹窗漏翻、自动脱敏过滤（跳过邮箱、网址、密钥、模型 ID 及文档正文），并支持复制或下载 `.js` 词典模板与 `.json` 报告。
+
+## 本地校验与自动发版
+
+- **本地校验**（需 Node.js）：
+
+  ```bash
+  node --check google-ai-studio-zh.user.js
+  node scripts/validate.mjs
+  ```
+
+- **发版流程**：
+  1. 修改 `google-ai-studio-zh.user.js` 并递增 `@version`。
+  2. 在 `CHANGELOG.md` 顶部追加同版本号记录。
+  3. 推送到 `main` 分支后，GitHub Actions 会自动校验、打 `v<version>` Tag 并发布附带脚本文件的 GitHub Release，同时触发 Greasy Fork Webhook 同步。
+- **每周上游监控**：GitHub Actions 每周一自动巡检 Google 官方 Release Notes，检测到新增更新时自动在仓库创建提醒 Issue。
 
 ## 许可证
 

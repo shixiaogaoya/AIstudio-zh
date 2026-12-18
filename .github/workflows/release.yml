@@ -1,0 +1,95 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate userscript and changelog consistency
+        run: node scripts/validate.mjs
+
+      - name: Create tag and publish GitHub Release if needed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node --input-type=module - <<'EOF'
+          import fs from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+
+          const run = (cmd, args, opts = {}) =>
+              execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }).trim();
+
+          const scriptCode = fs.readFileSync('google-ai-studio-zh.user.js', 'utf8');
+          const verMatch = scriptCode.match(/\/\/\s*@version\s+(\d+\.\d+\.\d+)/);
+          if (!verMatch) throw new Error('无法从 google-ai-studio-zh.user.js 提取 @version');
+          const version = verMatch[1];
+          const tag = `v${version}`;
+
+          let releaseExists = false;
+          try {
+              run('gh', ['release', 'view', tag]);
+              releaseExists = true;
+          } catch (_) {
+              releaseExists = false;
+          }
+
+          if (releaseExists) {
+              console.log(`Release ${tag} 已存在，跳过重复发版。`);
+              process.exit(0);
+          }
+
+          const changelog = fs.readFileSync('CHANGELOG.md', 'utf8');
+          const escapedVer = version.replace(/\./g, '\\.');
+          const sectionRe = new RegExp(`^##\\s+${escapedVer}(?:\\s+-\\s+[^\\r\\n]+)?\\r?\\n([\\s\\S]*?)(?=\\r?\\n##\\s+|\\s*$)`, 'm');
+          const secMatch = changelog.match(sectionRe);
+          const notes = secMatch && secMatch[1].trim()
+              ? secMatch[1].trim()
+              : `发布 Google AI Studio 汉化脚本 ${tag}`;
+
+          const notesPath = '/tmp/release-notes.md';
+          fs.writeFileSync(notesPath, `${notes}\n`, 'utf8');
+
+          const remoteTag = run('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`]);
+          if (!remoteTag) {
+              run('git', ['config', 'user.name', 'github-actions[bot]']);
+              run('git', ['config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com']);
+              const localTag = run('git', ['tag', '-l', tag]);
+              if (!localTag) {
+                  run('git', ['tag', '-a', tag, '-m', `Release ${tag}`]);
+              }
+              run('git', ['push', 'origin', `refs/tags/${tag}`]);
+              console.log(`已创建并推送标签 ${tag}`);
+          } else {
+              console.log(`远端标签 ${tag} 已存在，直接补充发布 Release。`);
+          }
+
+          const releaseUrl = run('gh', [
+              'release', 'create', tag,
+              'google-ai-studio-zh.user.js',
+              '--title', tag,
+              '--notes-file', notesPath
+          ]);
+          console.log(`已发布 Release ${tag}: ${releaseUrl}`);
+          EOF

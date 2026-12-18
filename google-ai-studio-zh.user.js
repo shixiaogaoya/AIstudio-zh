@@ -1,11 +1,12 @@
 // ==UserScript==
 // @name         Google AI Studio 汉化脚本
 // @namespace    https://github.com/shixiaogaoya
-// @version      4.0.0
-// @description  对 Google AI Studio 网站登录态工作台进行全面汉化与性能优化，已适配 Gemini 4 系列、Omni 视频、3.8 TTS/Live、Decision 1、Gemma 4、托管代理 (Antigravity/Deep Research)、Build 规划/Max 模式及新版控制台。
+// @version      4.1.0
+// @description  对 Google AI Studio 登录态工作台进行全面汉化与性能优化，适配 2026-12 新版模型（Gemini 4 Neon/Hydrogen/Carbon、Live 1、Decision 2、Lyria 4、Nano Banana 3、Genie 4、Transcribe 1）与气泡布局，内置漏翻采集导出工具。
 // @author       shixiaogaoya
 // @match        https://aistudio.google.com/*
-// @grant        none
+// @grant        GM_registerMenuCommand
+// @grant        unsafeWindow
 // @run-at       document-idle
 // @license      MIT
 // @homepageURL  https://github.com/shixiaogaoya/AIstudio-zh
@@ -15,11 +16,39 @@
 (function () {
     'use strict';
 
+    const pageWindow = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+    const SCRIPT_VERSION = '4.1.0';
+    const MAX_CACHE_SIZE = 5000;
+    const AUDIT_STORAGE_KEY = 'aistudio_zh_audit';
+    const AUDIT_MAX_ENTRIES = 600;
+
+    // 专有名词与固定技术标识符（不视为漏翻）
+    const AUDIT_IGNORED_TERMS = new Set([
+        'EchoPaths', 'Flash UI', 'Google Antigravity', 'Gemini 95', 'import map',
+        'esm.sh', 'Top-K', 'Veo 3.1', 'React (TypeScript)', 'Nano Banana Pro',
+        'gemini-3-pro-preview', 'Imagen 4', 'Imagen 4 Ultra', 'Veo 2',
+        'Gemini 2.0 Flash', 'Gemini 2.5 Pro', 'Angular (TypeScript)', 'Gemini',
+        'Google', 'Google Tasks', 'Google Chat', 'Google Forms', 'Google Keep',
+        'Google Meet', 'Google AI Studio', 'AI Studio', 'Gemini 4', 'Nano Banana',
+        'Gemini 4 Neon', 'Gemini 4 Hydrogen', 'Gemini 4 Carbon', 'Gemini 4 Argon',
+        'Gemini Live 1', 'Gemini Live Duplex 1', 'Gemini 4 Live',
+        'Gemini 4 Live Translate', 'Gemini Decision 1', 'Gemini Decision 2',
+        'Gemini Transcribe 1', 'Gemini Transcribe Live 1', 'Nano Banana 3',
+        'Nano Banana 2.1', 'Nano Banana 2', 'Nano Banana 2 Lite',
+        'Gemini Omni 1.2 Flash', 'Gemini 3.8 Flash', 'Lyria 4', 'Lyria 3.5',
+        'Genie 4', 'Fola', 'Antigravity', 'Android', 'GitHub', 'Cloud Run',
+        'Firestore', 'Google AdSense', 'WebRTC', 'WebSocket', 'WebGL', 'WebGL2', 'Three.js',
+        'API', 'SDK', 'CLI', 'URL', 'PDF', 'JSON', 'HTML', 'CSS', 'RPM',
+        'TPM', 'RPD', 'UTC', 'OK', 'MCP', 'Ctrl', 'Cmd', 'Shift', 'Alt',
+        'Enter', 'Tab', 'Esc', 'Option', '24fps', '360p', '720p', '1080p',
+        '4K', '2K', '1K', '0.5K', '1H', '6C', '10Ne', '22Ti'
+    ]);
+
     // 记录已处理文本节点与元素属性的最近值，避免重复处理并支持动态内容更新
     const lastHandledText = new WeakMap();
     const lastHandledAttrs = new WeakMap();
 
-    // 翻译结果缓存 (优化性能)
+    // 翻译结果缓存（支持负缓存 null，超出上限自动清理）
     const translationCache = new Map();
 
     // 翻译映射表 (英文 -> 中文)
@@ -36,13 +65,6 @@
         "View keyboard shortcuts": "查看快捷键",
         "Recent activity": "最近活动",
         "Chat session": "聊天会话",
-        "Start a chat with Gemini 3 Pro Preview": "开始与 Gemini 3 Pro 预览版对话",
-        "Start a chat with Nano Banana Pro": "开始与 Nano Banana Pro 对话",
-        "Start a chat with Gemini 3 Flash Preview": "开始与 Gemini 3 Flash 预览版对话",
-        "Start a chat with Gemini Flash Latest": "开始与 Gemini Flash 最新版对话",
-        "Start a chat with Gemini Flash-Lite Latest": "开始与 Gemini Flash-Lite 最新版对话",
-        "Start a chat with Imagen 4": "开始与 Imagen 4 对话",
-        "Start a chat with Imagen 4 Ultra": "开始与 Imagen 4 Ultra 对话",
         "Explore other models in the playground": "在 Playground 中探索其他模型",
         "See all available models": "查看所有可用模型",
         "View a list of keyboard shortcuts": "查看快捷键列表",
@@ -72,7 +94,7 @@
         "Report legal issue": "报告法律问题",
         "Gemini 3 Flash Preview": "Gemini 3 Flash 预览版",
         "Our most intelligent model built for speed, combining frontier intelligence with superior search and grounding.": "我们最智能的模型兼具速度，将前沿智能与卓越的搜索和基础能力相结合。",
-        "This app was developed by another user. Be cautious and only continue with apps you trust. Don’t share personal or sensitive information, such as passwords or payment details. Anyone with this public link can access and edit shared data.": "此应用由其他用户开发。请谨慎行事，仅继续使用您信任的应用。不要分享个人信息或敏感信息，例如密码或支付详情。拥有此公共链接的任何人均可访问和编辑共享数据。",
+        "This app was developed by another user. Be cautious and only continue with apps you trust. Don't share personal or sensitive information, such as passwords or payment details. Anyone with this public link can access and edit shared data.": "此应用由其他用户开发。请谨慎行事，仅继续使用您信任的应用。不要分享个人信息或敏感信息，例如密码或支付详情。拥有此公共链接的任何人均可访问和编辑共享数据。",
         "This app is from another developer": "这个应用来自另一个开发者",
         "Allow this app to request access to:": "允许此应用请求访问：",
         "The app may not work properly without these permissions.": "缺少这些权限，应用可能无法正常工作。",
@@ -117,16 +139,13 @@
         "Allow": "允许",
         "Send prompt": "发送提示",
         "Turn real routes into immersive audio stories synced to your journey's exact duration.": "将真实路线转化为与您的行程时长精准同步的沉浸式音频故事。",
-        "EchoPaths": "EchoPaths",
         "Gemini 3 Flash controls 100 tools in a simulated kitchen.": "Gemini 3 Flash 在模拟厨房中控制 100 种工具。",
         "Function Call Kitchen": "函数调用厨房 (Function Call Kitchen)",
         "Gemini 3 Flash is your strategic co-pilot, analyzing the board and suggesting the best shots in this webcam bubble shooter.": "Gemini 3 Flash 是您的战略副驾驶，在这款摄像头泡泡龙游戏中分析局面并建议最佳射击方案。",
         "Gemini Slingshot": "Gemini 弹弓 (Gemini Slingshot)",
         "Lightning fast generation": "闪电般的生成速度",
         "See the speed and intelligence of Gemini 3 Flash in action.": "亲身体验 Gemini 3 Flash 的速度与智能。",
-        "Gemini 3 Flash is here": "Gemini 3 Flash 现已推出",
         "Put Gemini 3 Flash's creativity and coding abilities to the test. Rapidly generate UI, explore variations, and export code.": "测试 Gemini 3 Flash 的创意与编程能力。快速生成 UI，探索不同版本并导出代码。",
-        "Flash UI": "Flash UI",
         "Generate high quality text to speech with Gemini TTS models": "使用 Gemini TTS 模型生成高质量文字转语音",
         "Turn text into audio with Gemini": "使用 Gemini 将文本转化为音频",
         "Create Music with Lyria": "使用 Lyria 创作音乐",
@@ -157,7 +176,6 @@
         "Add property": "添加属性",
         "Enter an": "输入一个",
         "to constrain the model output. See the": "以约束模型输出。请参阅",
-        "for examples.": "以获取示例。",
         "Save the prompt before sharing it": "分享前保存提示词",
         "Stop generation before creating a new chat": "在创建新聊天之前停止生成",
         "Go back": "返回",
@@ -239,7 +257,6 @@
         "Support options": "支持选项",
         "Send feedback to Google": "向 Google 发送反馈",
         "Got it": "知道了",
-        "Done": "完成",
         "Access": "访问权限",
         "Allow editors to change permissions and share": "允许编辑者更改权限和分享",
         "Learn more about editors sharing settings": "了解有关编辑者分享设置的更多信息",
@@ -258,7 +275,6 @@
         "Copy link": "复制链接",
         "Pending changes": "待更改",
         "Send": "发送",
-        "Owner": "所有者",
         "Restricted change link": "受限更改链接",
         "Change link type": "更改链接类型",
         "Menu for selecting permission roles": "选择权限角色的菜单",
@@ -277,7 +293,6 @@
         "Add dialog": "添加对话",
         "Single-speaker audio": "单人语音",
         "Multi-speaker audio": "多人语音",
-        "Use a single voice with advanced tone and emotion controls or simulate a two-voice dialogue": "使用具有高级语调和情感控制的单一声音，或模拟双人对话",
         "Model settings": "模型设置",
         "Voice settings": "语音设置",
         "Speaker 1 settings": "发言者 1 设置",
@@ -292,10 +307,8 @@
         "Expand or collapse Model settings": "展开或折叠模型设置",
         "Speaker 1 dialog": "发言者 1 对话",
         "Speaker 2 dialog": "发言者 2 对话",
-        "Read aloud in a warm, welcoming tone": "用温暖、热情的语气大声朗读",
 
         // --- 新增：宣传横幅与空状态 (v2.4) ---
-        "Gemini 3 Pro Image Preview is here": "Gemini 3 Pro 图像预览版来了",
         "Discover how Gemini 3 Pro Image Preview redefines consistency with pixel-perfect text and total character control.": "探索 Gemini 3 Pro 图像预览版如何通过像素级完美的文本和全面的角色控制重新定义一致性。",
         "Create an app with Gemini 3 Pro Image Preview": "使用 Gemini 3 Pro 图像预览版创建应用",
 
@@ -312,11 +325,9 @@
         "This is an estimated cost if you make the same request via API. Usage on AI Studio is free when no API key is selected.": "如果通过 API 发起相同请求，这是预估费用。未选择 API 密钥时，AI Studio 的使用是免费的。",
         "See details on our": "详情请参阅我们的",
         "pricing page": "价格页面",
-        "Google AI models may make mistakes, so double-check outputs.": "Google AI 模型可能会出错，请务必复核输出。",
         "Enable Structured outputs to edit": "启用结构化输出以编辑",
         "Enable Function calling to edit": "启用函数调用以编辑",
         "Quick Start": "快速开始",
-        "Google Antigravity": "Google Antigravity",
         "Our agentic development platform": "我们的智能体开发平台",
         "PRODUCTS AND APPS": "产品与应用",
         "Gemini App": "Gemini 应用",
@@ -347,7 +358,6 @@
         "Code gen": "代码生成",
         "Code generation": "代码生成",
         "Developer quickstarts": "开发者快速入门",
-        "Gemini 3 Pro is here": "Gemini 3 Pro 来了",
 
         // --- Showcase 应用标题 ---
         "Type Motion": "文字动效 (Type Motion)",
@@ -398,7 +408,6 @@
         "ChatterBots": "聊天机器人",
         "Dictation App": "听写应用",
         "Video to Learning App": "视频转学习应用",
-        "Gemini 95": "Gemini 95",
         "MCP Maps Basic": "MCP 地图基础版",
         "Maps Planner": "地图规划师",
         "p5js playground": "p5.js 游乐场",
@@ -627,23 +636,18 @@
         "Can I use Next.js, Svelte, Vue or Astro?": "我可以使用 Next.js, Svelte, Vue 或 Astro 吗？",
         "At the moment these libraries are not supported, because of limited support for compiler plug-ins.": "目前不支持这些库，因为对编译器插件的支持有限。",
         "How can I manage npm packages and their versions?": "如何管理 npm 包及其版本？",
-        "The": "使用",
-        "import map": "import map",
         "in index.html instead of a package.json file to manage code packages. Our CDN, aistudiocdn.com, automatically finds and serves these packages for you using": "（在 index.html 中）代替 package.json 文件来管理代码包。我们的 CDN (aistudiocdn.com) 会自动查找并通过",
-        "esm.sh": "esm.sh",
         ", which": "为您提供这些包，该服务",
         "handles versioning and dependencies": "处理版本控制和依赖关系",
         ". Note that some older packages not designed as ES modules (ESM) may not work correctly.": "。请注意，某些未设计为 ES 模块 (ESM) 的旧包可能无法正常工作。",
         "How can I access the microphone, webcam, and other": "如何访问麦克风、网络摄像头和其他",
         "Navigator APIs": "Navigator API",
-        "?": "？",
-        "To ensure that viewers are aware of an app’s usage of their webcam or other devices, we require an extra acknowledgement before the app can access these": "为了确保用户了解应用对其网络摄像头或其他设备的使用情况，我们需要额外的确认，应用才能访问这些",
-        ". App creators can add these permission requests to their app’s": "。应用创建者可以将这些权限请求添加到应用的",
+        "To ensure that viewers are aware of an app's usage of their webcam or other devices, we require an extra acknowledgement before the app can access these": "为了确保用户了解应用对其网络摄像头或其他设备的使用情况，我们需要额外的确认，应用才能访问这些",
+        ". App creators can add these permission requests to their app's": "。应用创建者可以将这些权限请求添加到应用的",
         "file. For example,": "文件中。例如，",
         "Supported values for": "支持的值 (",
         "are a subset of the standard": ") 是标准",
         "policy-controlled features": "策略控制特性",
-        ".": "的子集。",
         "How can I use GitHub with my apps?": "如何在我的应用中使用 GitHub？",
         "AI Studio's GitHub integration allows you to create a repository for your work and commit your latest changes. We do not currently support pulling remote changes.": "AI Studio 的 GitHub 集成允许您为您的工作创建一个存储库并提交您的最新更改。我们目前不支持拉取远程更改。",
         "What terms apply to apps in the app gallery in AI Studio?": "AI Studio 应用图库中的应用适用什么条款？",
@@ -784,7 +788,6 @@
         "Publish": "发布",
         "Full screen": "全屏",
         "Canceled": "已取消",
-        "Selected Gemini 3.1 Pro Preview": "已选择 Gemini 3.1 Pro 预览版",
         "Dismiss": "关闭",
         "Describe an app and let Gemini do the rest": "描述一个应用，其余交给 Gemini",
         "Suggest an app": "推荐一个应用",
@@ -792,13 +795,11 @@
         "Describe your idea": "描述您的想法",
         "Switch to a paid API key to unlockhigher quota and more features.": "切换到付费 API 密钥以解锁更高配额和更多功能。",
         "Reset default settings": "重置默认设置",
-        "Google AI models may make mistakes, so double-check outputs.": "Google AI 模型可能会犯错，请务必核对输出。",
         "Media resolution": "媒体分辨率",
         "Settings": "设置",
         "Thinking level": "思考深度",
         "Structured outputs": "结构化输出",
         "Top-P": "Top-P采样概率阈值",
-        "Top-K": "Top-K",
         "Featured": "精选",
         "Starred": "已收藏",
         "Images": "图像",
@@ -932,7 +933,6 @@
         "Advanced settings": "高级设置",
         "Safety settings": "安全设置",
         "Adjust harmful response settings": "调整有害内容过滤设置",
-        "Run safety settings": "运行安全设置",
         "Block most": "屏蔽大多数",
         "Block some": "屏蔽部分",
         "Block few": "屏蔽少量",
@@ -946,7 +946,6 @@
         "Sexually Explicit": "露骨色情",
         "Hate": "仇恨言论",
         "Harassment": "骚扰",
-        "Harassment": "骚扰",
         "View All Libraries": "查看所有库",
         "Open in Colab": "在 Colab 中打开",
         "API Docs": "API 文档",
@@ -958,7 +957,6 @@
         "Reset defaults": "重置默认设置",
         "Content blocked": "内容被屏蔽",
         "Show details": "显示详情",
-        "Chat": "聊天",
         "Add stop sequence": "添加停止序列",
         "Truncate response including and after string": "特定字符串设为 AI 停止暗号，生成时出现即停（如产品介绍设 “核心功能”，写到即止避冗余）。",
         "Add stop...": "添加停止符...",
@@ -1023,7 +1021,6 @@
         "Our most intelligent model to date.": "我们迄今为止最智能的模型。",
         "Try Nano Banana Pro": "试用 Nano Banana Pro",
         "State-of-the-art image generation and editing": "最先进的图像生成与编辑",
-        "Veo 3.1": "Veo 3.1",
         "Our best video generation model, now with sound effects.": "我们最好的视频生成模型，现已支持音效。",
         "Text to speech with Gemini": "使用 Gemini 进行文本转语音",
         "Use Gemini to generate high quality text to speech": "使用 Gemini 生成高质量文本转语音",
@@ -1110,7 +1107,7 @@
         "Enable function calling to get automatically generated responses for your function calls.": "启用函数调用，以获取自动生成的函数调用回复。",
         "Lets you define functions that Gemini can call": "允许您定义 Gemini 可调用的函数",
         "Enable a sliding context window to automatically shorten chat history by removing the oldest turns.": "启用滑动上下文窗口，通过移除最早的对话轮次来自动缩短聊天记录。",
-        "This feature enables the model to choose to not respond to audio that’s not relevant to the ongoing conversation": "此功能使模型能够选择不回应对当前对话无关的音频",
+        "This feature enables the model to choose to not respond to audio that's not relevant to the ongoing conversation": "此功能使模型能够选择不回应对当前对话无关的音频",
         "Let Gemini adapt its response style to the input expression and tone": "让 Gemini 根据输入的表达和语气调整其回复风格",
         "Enable or disable thinking for responses": "启用或禁用回复的思考过程",
         "Lets Gemini send audio and video when speech is not detected": "允许 Gemini 在未检测到语音时发送音频和视频",
@@ -1161,7 +1158,6 @@
         "A faster, more accessible version of Veo 3.1, optimized for speed and business use cases. Available to developers on the paid tier of the Gemini API.": "更快、更易用的 Veo 3.1 版本，针对速度与业务场景优化。面向使用 Gemini API 付费层级的开发者提供。",
         "Our second generation video generation model, available to developers on the paid tier of the Gemini API.": "我们的第二代视频生成模型，面向使用 Gemini API 付费层级的开发者提供。",
         "Our native audio model optimized for higher quality audio outputs with better pacing, voice naturalness, verbosity, and mood.": "我们的原生音频模型，优化为更高质量的音频输出，具备更佳的节奏、语音自然度、详尽程度与情绪表现。",
-        "Start typing a prompt, use option + enter to append": "开始输入提示词，按 Option + Enter 追加内容",
         "Gemini 3: Our most intelligent model to date.": "Gemini 3: 我们迄今为止最智能的模型。",
         "Back to start": "返回开始",
         "Open editor settings": "打开编辑器设置",
@@ -1175,8 +1171,8 @@
         "Fullscreen": "全屏",
         "Device": "设备",
         "Add new features or easily modify this app with a prompt or the suggestions below": "使用提示词或下方的建议添加新功能或轻松修改此应用(由于建议内容随机性较大不便汉化，可使用微信截图进行翻译)",
-        "Your conversations won’t be saved. However, any files you upload will be saved to your Google Drive. Logging policy still apply even in Temporary chat. See": "你的对话不会被保存。不过，任何你上传的文件都会保存到你的 Google 云端硬盘。即使在临时聊天中，日志记录政策仍然适用。查看",
-        "Your conversation won’t be saved": "您的对话不会被保存",
+        "Your conversations won't be saved. However, any files you upload will be saved to your Google Drive. Logging policy still apply even in Temporary chat. See": "你的对话不会被保存。不过，任何你上传的文件都会保存到你的 Google 云端硬盘。即使在临时聊天中，日志记录政策仍然适用。查看",
+        "Your conversation won't be saved": "您的对话不会被保存",
         "Show conversation with markdown formatting": "以 Markdown 格式显示对话",
         "AI Features": "AI 功能",
         "Modify Camera Controls": "修改相机控制",
@@ -1208,7 +1204,6 @@
         "The model will be used by the code assistant to generate code.": "该模型将由代码助手用于生成代码。",
         "Add custom instructions for your project to control style, models used, add specific knowledge, and more.": "为您的项目添加自定义指令以控制风格、使用的模型、添加特定知识等。",
         "System instructions template": "提示词模板",
-        "React (TypeScript)": "React (TypeScript)",
         "The configuration is for working with React + TypeScript application. Assumes a basic structure with index.html and index.tsx. Code Assistant follows strict guidelines for using the Gemini API.": "此配置用于 React + TypeScript 应用。假设具有 index.html 和 index.tsx 的基本结构。代码助手遵循使用 Gemini API 的严格准则。",
         "Microphone selector": "麦克风选择器",
         "Select the audio source for the speech-to-text feature.": "选择语音转文本功能的音频源。",
@@ -1286,7 +1281,6 @@
         "Add to prompt": "添加到提示中",
         "Use Google Maps data": "使用 Google 地图数据",
         "Connect your app to real-time Google Maps data. Build an agent that can pull information about places, routes, or directions.": "将您的应用连接到实时 Google 地图数据。构建一个可以获取地点、路线或方向信息的智能体。",
-        "Generate images with Nano Banana Pro": "使用 Nano Banana Pro 生成图像",
         "Generate high-quality images with Nano Banana Pro": "使用 Nano Banana Pro 生成高质量图像",
         "Generate images with Nano Banana...": "使用 Nano Banana 生成图像...",
         "Generate music": "生成音乐",
@@ -1323,7 +1317,6 @@
         "AI music generation with Lyria": "使用 Lyria 进行 AI 音乐生成",
         "To use the Lyria music generation model, you need to link your Gemini API key. This model requires a paid Google Cloud project.": "要使用 Lyria 音乐生成模型，你需要关联你的 Gemini API 密钥。该模型要求使用付费的 Google Cloud 项目。",
         "Link API Key": "关联 API 密钥",
-        "Composer": "作曲器",
         "No API Key": "无 API 密钥",
         "In use": "使用中",
         "API key is already linked": "API 密钥已关联",
@@ -1393,12 +1386,8 @@
         "Our advanced, full-song generative model with deep compositional understanding, optimized for precise structural control and complex transitions across diverse musical styles.": "我们的高级全曲生成模型，具备深层作曲理解，针对精准结构控制与跨多样音乐风格的复杂过渡进行了优化。",
         "Lyria 3 Clip Preview": "Lyria 3 Clip 预览版",
         "Our low-latency, music generation model optimized for high-fidelity audio clips and precise rhythmic control.": "我们的低延迟音乐生成模型，针对高保真音频片段与精准节奏控制进行了优化。",
-        "Nano Banana Pro": "Nano Banana Pro",
         "Gemini Flash Latest": "Gemini Flash 最新版",
         "Our hybrid reasoning model, with a 1M token context window and thinking budgets.": "我们的混合推理模型，具有 100 万 Token 上下文窗口和思考预算。",
-        "Optional tone and style instructions for the model": "模型的可选语气和风格说明",
-        "No API Key": "无 API 密钥",
-        "gemini-3-pro-preview": "gemini-3-pro-preview",
         "State-of-the-art image generation and editing model.": "最先进的图像生成和编辑模型",
         "API pricing per 1M tokens.": "每百万令牌的 API 定价",
         "API pricing per 1M tokens. Usage in AI Studio UI is free of charge when no API key is selected": "每 100 万个令牌的 API 定价。在未选择 API 密钥时，AI Studio 界面中的使用是免费的",
@@ -1424,9 +1413,7 @@
         "Gemini 3 Pro Image Preview": "Gemini 3 Pro 图像预览",
         "Gemini Flash-Lite Latest": "Gemini Flash-Lite 最新版",
         "Our smallest and most cost effective model, built for at scale usage.": "我们最小且最具成本效益的模型，专为大规模使用而构建。",
-        "Imagen 4": "Imagen 4",
         "Our latest image generation model, with significantly better text rendering and better overall image quality.": "我们最新的图像生成模型，具有显著更好的文本渲染和更好的整体图像质量。",
-        "Imagen 4 Ultra": "Imagen 4 Ultra",
         "Choose a paid API key": "选择付费 API 密钥",
         "You have no Paid Project. Please view the Projects Page to choose a Project and Upgrade.": "您没有付费项目。请查看项目页面以选择项目并升级。",
         "Go to Projects Page": "前往项目页面",
@@ -1448,14 +1435,6 @@
         "Design a custom birthday card.": "设计定制生日贺卡",
         "Link a paid API key here.": "在此链接付费的 API 密钥",
         "Ready to chat!": "准备好聊天了！",
-        "Selected Nano Banana Pro 🍌": "已选择 Nano Banana Pro 🍌",
-        "Selected Nano Banana 🍌": "已选择 Nano Banana 🍌",
-        "Selected Gemini 3 Pro Preview": "已选择 Gemini 3 Pro Preview",
-        "Selected Gemini 3.1 Pro Preview": "已选择 Gemini 3.1 Pro 预览版",
-        "Selected Gemini 3.1 Flash Lite Preview": "已选择 Gemini 3.1 Flash Lite 预览版",
-        "Selected Gemini 2.5 Pro": "已选择 Gemini 2.5 Pro",
-        "Selected Gemini Flash Latest": "已选择 Gemini Flash Latest",
-        "Selected Gemini Flash-Lite Latest": "已选择 Gemini Flash-Lite Latest",
         "Aspect ratio": "纵横比",
         "Resolution": "分辨率",
         "Gemini 2.5 Pro Preview TTS": "Gemini 2.5 Pro 预览版 TTS",
@@ -1474,15 +1453,10 @@
         "Proactive audio": "主动音频",
         "Session Context": "会话上下文",
         "Automatic Function Response": "自动函数响应",
-        "Stream is live": "实时流进行中",
         "Clear the chat to start a new stream": "清空聊天以开始新流",
-        "Start new stream": "开始新流",
-        "Veo 2": "Veo 2",
         "Our state-of-the-art video generation model, available to developers on the paid tier of the Gemini API.": "我们最先进的视频生成模型，可供 Gemini API 付费层级的开发者使用。",
-        "Gemini 2.0 Flash": "Gemini 2.0 Flash",
         "Our most balanced multimodal model with great performance across all tasks.": "我们最均衡的多模态模型，在所有任务中均表现出色。",
         "Knowledge cut off: Aug 2024": "知识截止日期: 2024 年 8 月",
-        "Gemini 2.5 Pro": "Gemini 2.5 Pro",
         "Our advanced reasoning model, which excels at coding and complex reasoning tasks": "我们的高级推理模型，在编码和复杂推理任务中表现出色",
         "Gemini Robotics-ER 1.5 Preview": "Gemini Robotics-ER 1.5 预览版",
         "Gemini Robotics-ER, short for Gemini Robotics-Embodied Reasoning, is a thinking model that enhances robots' abilities to understand and interact with the physical world.": "Gemini Robotics-ER，即 Gemini 机器人具身推理的缩写，是一个思考模型，可增强机器人理解物理世界并与之交互的能力。",
@@ -1508,7 +1482,6 @@
         "Create a spend cap": "创建支出上限",
         "Imagen 4 Fast": "Imagen 4 快速版",
         "Veo 3.1 fast": "Veo 3.1 快速版",
-        "Angular (TypeScript)": "Angular (TypeScript)",
         "The configuration is for working with Angular + TypeScript application. The Code Assistant is instructed to work with Angular components, services, and modules. It follows strict guidelines for using the Gemini API.": "此配置用于 Angular + TypeScript 应用。代码助手被指示使用 Angular 组件、服务和模块。它遵循使用 Gemini API 的严格准则。",
         "Select the model for the code assistant": "为代码助手选择模型",
         "Select model for chat": "选择聊天模型",
@@ -1530,7 +1503,6 @@
         "Access real-time info with Search Grounding": "使用搜索定位访问实时信息",
         "Gemini in your app": "应用中的 Gemini",
         "Chat powered by Gemini 3 Pro": "由 Gemini 3 Pro 驱动的聊天",
-        "Generate videos with Veo 3": "使用 Veo 3 生成视频",
         "Control image aspect ratios with Nano Banana Pro": "使用 Nano Banana Pro 控制图像输出纵横比",
         "Analyze images with Gemini": "使用 Gemini 分析图像",
         "Low-latency responses with Flash-Lite": "使用 Flash-Lite 的低延迟响应",
@@ -1551,7 +1523,6 @@
         "Billing Support": "计费支持",
         "Google Account:": "Google 账户：",
         "Temporary chat toggle": "临时对话切换",
-        "Gemini": "Gemini",
         "Live": "实时",
         "Video": "视频",
         "Audio": "音频",
@@ -1710,7 +1681,7 @@
         "Last opened": "最后打开",
         "Date created": "创建日期",
         "Owner": "所有者",
-        "Updated": "排序",
+        "Updated": "已更新",
         "Chat prompt": "对话提示词",
         "Open in Drive": "在云端硬盘中打开",
         "All": "全部",
@@ -1797,8 +1768,6 @@
         "Search for a model or agent": "搜索模型或代理",
 
         // 模型选择器 - Antigravity 代理详情
-        "This agent uses Gemini 3.5 Flash pricing.": "此代理使用 Gemini 3.5 Flash 的定价。",
-
         // 模型描述文本
         "Our most intelligent model for sustained frontier performance in agentic and coding tasks.": "我们最智能的模型，在代理和编码任务中提供持续的前沿性能。",
 
@@ -1840,6 +1809,19 @@
 
     Object.assign(translations, Object.fromEntries(longFormTranslations));
 
+    function normalizeQuotes(str) {
+        return str.replace(/[’‘]/g, "'").replace(/[“”]/g, '"');
+    }
+
+    function spaceIfAsciiEdge(left, mid, right) {
+        const l = left || '';
+        const m = mid || '';
+        const r = right || '';
+        const needLeft = Boolean(l && m && (/[A-Za-z0-9]$/.test(l) || (/[^\x00-\xff]$/.test(l) && /^[A-Za-z0-9]/.test(m))));
+        const needRight = Boolean(r && m && (/^[A-Za-z0-9]/.test(r) || (/^[^\x00-\xff]/.test(r) && /[A-Za-z0-9]$/.test(m))));
+        return `${l}${needLeft ? ' ' : ''}${m}${needRight ? ' ' : ''}${r}`;
+    }
+
     function monthNameToNumber(month) {
         const monthMap = {
             jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4,
@@ -1856,12 +1838,12 @@
                 (_, month1, day1, month2, day2, year) => `${year}年${monthNameToNumber(month1)}月${parseInt(day1, 10)}日 - ${monthNameToNumber(month2)}月${parseInt(day2, 10)}日`
             )
             .replace(
-                /(Jan|January|Feb|February|Mar|March|Apr|April|May|Jun|June|Jul|July|Aug|August|Sep|Sept|September|Oct|October|Nov|November|Dec|December)\s+(\d{4})/gi,
-                (_, month, year) => `${year}年${monthNameToNumber(month)}月`
-            )
-            .replace(
                 /(Jan|January|Feb|February|Mar|March|Apr|April|May|Jun|June|Jul|July|Aug|August|Sep|Sept|September|Oct|October|Nov|November|Dec|December)\s+(\d{1,2}),\s*(\d{4})/gi,
                 (_, month, day, year) => `${year}年${monthNameToNumber(month)}月${parseInt(day, 10)}日`
+            )
+            .replace(
+                /(Jan|January|Feb|February|Mar|March|Apr|April|May|Jun|June|Jul|July|Aug|August|Sep|Sept|September|Oct|October|Nov|November|Dec|December)\s+(\d{4})/gi,
+                (_, month, year) => `${year}年${monthNameToNumber(month)}月`
             )
             .replace(
                 /(\d{1,2})\s*月\s*(\d{1,2}),\s*(\d{4})/g,
@@ -1869,8 +1851,59 @@
             );
     }
 
+    function translateModelName(raw) {
+        const clean = normalizeQuotes((raw || '').replace(/\s+/g, ' ').trim());
+        if (!clean) return '';
+        if (translations[clean]) return translations[clean];
+
+        let m;
+        if ((m = clean.match(/^Deep Research Max Preview \((.+)\)$/i))) {
+            return `深度研究 Max 预览版（${translateEnglishDateFragments(m[1])}）`;
+        }
+        if ((m = clean.match(/^Deep Research Preview \((.+)\)$/i))) {
+            return `深度研究预览版（${translateEnglishDateFragments(m[1])}）`;
+        }
+        if ((m = clean.match(/^(.+?) Preview \((Jan|January|Feb|February|Mar|March|Apr|April|May|Jun|June|Jul|July|Aug|August|Sep|Sept|September|Oct|October|Nov|November|Dec|December)-(\d{1,2})-(\d{4})\)$/i))) {
+            return `${translateModelName(m[1])} 预览版（${m[4]}年${monthNameToNumber(m[2])}月${parseInt(m[3], 10)}日）`;
+        }
+        if ((m = clean.match(/^(.+?) Streaming Preview$/i))) {
+            return `${translateModelName(m[1])} 流式预览版`;
+        }
+        if ((m = clean.match(/^(.+?) Live Translate Preview$/i))) {
+            return `${translateModelName(m[1])} 实时翻译预览版`;
+        }
+        if ((m = clean.match(/^(.+?) Live Translate$/i))) {
+            return `${translateModelName(m[1])} 实时翻译`;
+        }
+        if ((m = clean.match(/^(.+?) Extended Thinking$/i))) {
+            return `${translateModelName(m[1])} 深度思考版`;
+        }
+        if ((m = clean.match(/^(.+?) Preview$/i))) {
+            return `${translateModelName(m[1])} 预览版`;
+        }
+        if ((m = clean.match(/^(.+?) Latest$/i))) {
+            return `${translateModelName(m[1])} 最新版`;
+        }
+        return clean;
+    }
+
     function translatePricingLine(text) {
-        const match = text.match(/^(.+?)\s*[•*]\s*((?:input|output):\s*\$[0-9.]+(?:\/req)?(?:\s*\/\s*output:\s*\$[0-9.]+(?:\/req)?)?)(?:\s+through\s+(.+))?$/i);
+        const duplexMatch = text.match(/^Session:\s*(\$[0-9.]+\/min)\s*audio,\s*(\$[0-9.]+\/min)\s*audio\s*\+\s*video\.\s*Thinking:\s*(\$[0-9.]+)\s*input\s*\/\s*(\$[0-9.]+)\s*output\s*per\s*1M\s*tokens\.?$/i);
+        if (duplexMatch) {
+            return `会话：${duplexMatch[1]}（音频）、${duplexMatch[2]}（音频 + 视频）。思考：${duplexMatch[3]} 输入 / ${duplexMatch[4]} 输出（每 100 万 Token）。`;
+        }
+
+        const pricePartPattern = '(?:input|output):\\s*\\$(?:[0-9.]+(?:\\/(?:req|image|video|song|sec|min))?)?(?:\\s*\\/\\s*output:\\s*\\$(?:[0-9.]+(?:\\/(?:req|image|video|song|sec|min))?)?)?';
+        const standaloneMatch = text.match(new RegExp(`^(${pricePartPattern})(?:\\s+through\\s+(.+))?$`, 'i'));
+        if (standaloneMatch) {
+            const translatedPrice = standaloneMatch[1]
+                .replace(/\binput:/ig, '输入:')
+                .replace(/\boutput:/ig, '输出:');
+            const throughDate = standaloneMatch[2] ? `（优惠截止至 ${translateEnglishDateFragments(standaloneMatch[2].trim())}）` : '';
+            return `${translatedPrice}${throughDate}`;
+        }
+
+        const match = text.match(new RegExp(`^(.+?)\\s*[•*·]\\s*(${pricePartPattern})(?:\\s+through\\s+(.+))?$`, 'i'));
         if (!match) return null;
 
         const rawPrefix = match[1].trim();
@@ -1878,10 +1911,13 @@
         const prefixMap = {
             'all context lengths': '所有上下文长度',
             'text in / audio out': '文本输入 / 音频输出',
+            'audio in / text out': '音频输入 / 文本输出',
             'text, image, video': '文本、图像和视频',
             'text, image and video': '文本、图像和视频',
+            'text, image input · text output': '文本、图像输入 · 文本输出',
             'image (*output per image)': '图像 (*每张图像输出)',
             'video (*output per video)': '视频 (*每个视频输出)',
+            'video with native audio output': '含原生音频的视频输出',
             'song generation (*output per song)': '歌曲生成 (*每首歌输出)',
             'audio/video': '音频/视频',
             'image/video': '图像/视频',
@@ -1921,13 +1957,10 @@
         "Build with Agents": "使用代理构建",
         "Models": "模型",
         "Agents": "代理",
-        "Deep Research Preview (Apr-21-2026)": "深度研究预览版（2026年4月21日）",
-        "Deep Research Max Preview (Apr-21-2026)": "深度研究 Max 预览版（2026年4月21日）",
         "Our agent for long-running context gathering & synthesis tasks, optimized for speed and efficiency.": "我们的长时上下文收集与综合任务代理，针对速度和效率进行了优化。",
         "Our SOTA agent for long-running context gathering & synthesis tasks, optimized for maximum search exhaustiveness and report comprehensiveness.": "我们的 SOTA 长时上下文收集与综合任务代理，针对最大搜索穷尽度和报告完整度进行了优化。",
         "Updated Deep Research Agents": "深度研究代理已更新",
         "Build with our new, SOTA deep research agents which offer significantly higher report quality, visual outputs, and deeper integrations with your existing data and tools, including MCPs support.": "使用我们全新的 SOTA 深度研究代理进行构建，获得显著更高的报告质量、可视化输出，并与您现有的数据和工具（包括 MCP 支持）实现更深入集成。",
-        "Generate speech with Gemini 3.1 Flash TTS": "使用 Gemini 3.1 Flash TTS 生成语音",
         "Generate fast, natural speech with Gemini 3.1 Flash TTS. Apply new expressive audio tags for complete, easy-to-steer narration control.": "使用 Gemini 3.1 Flash TTS 快速生成自然语音。应用新的表现力音频标签，实现完整且易控制的旁白。",
         "Google DeepMind's most capable open models": "Google DeepMind 最强大的开放模型",
         "Our most intelligent open models to date, purpose-built for advanced reasoning and agentic workflows. Handle complex instructions, understand images, and process up to 256K context, now open and available to try instantly.": "我们迄今最智能的开放模型，专为高级推理和代理式工作流打造。可处理复杂指令、理解图像，并支持最高 256K 上下文，现在已开放，可立即试用。",
@@ -1935,9 +1968,7 @@
         "Manage membership": "管理会员资格",
         "Autocomplete": "自动补全",
         "Applet 通知": "小应用通知",
-        "Theme": "主题",
         "Submit prompt shortcut": "提交提示词快捷键",
-        "View AI Studio and Gemini status page": "查看 AI Studio 和 Gemini 状态页面",
         "Prompt Manager": "提示词管理器",
         "Remix": "重组",
         "Remix this app": "重组此应用",
@@ -1950,7 +1981,6 @@
         "Send prompt (⌘ + Enter) Append to prompt (Option + Enter)": "发送提示词（⌘ + Enter）；追加到提示词（Option + Enter）",
         "Start typing a prompt to see what our models can do": "输入提示词，看看我们的模型能做什么",
         "Notifications (F8)": "通知（F8）",
-        "Google": "Google",
         "Drop files here": "将文件拖到此处",
         "Enable applet notifications": "启用小应用通知",
         "Disable applet notifications": "停用小应用通知",
@@ -1969,12 +1999,8 @@
         "Build chatbots, agents, and code with Gemini 3.": "使用 Gemini 3 构建聊天机器人、代理并编写代码。",
         "Speech and Music": "语音与音乐",
         "Real-time voice and video with Live API.": "使用 Live API 进行实时语音和视频互动。",
-        "Featured": "精选",
         "Image generation": "图像生成",
         "Video generation": "视频生成",
-        "Real-time": "实时",
-        "Explore our text to speech and music generation models.": "探索我们的文字转语音与音乐生成模型。",
-        "Start building": "开始创作",
         "Close panel": "关闭面板",
         "Model carousel": "模型轮播",
         "Star model": "收藏模型",
@@ -2004,9 +2030,6 @@
         "The Patient Teacher": "耐心老师",
         "A patient and encouraging language teacher.": "一位耐心且鼓励学生的语言老师。",
         "Gemini 3.1 Flash TTS Preview": "Gemini 3.1 Flash TTS 预览版",
-        "Speaker settings": "发言人设置",
-        "Toggle audio playback": "切换音频播放",
-        "Model settings": "模型设置",
         "Expand or collapse model settings": "展开或折叠模型设置",
         "Scene": "场景",
         "Sample Context": "示例上下文",
@@ -2020,8 +2043,6 @@
         "Speaker settings": "发言者设置",
         "Open voice settings": "打开语音设置",
         "voice settings": "语音设置",
-        "Text": "文本",
-        "Composer": "作曲器",
         "e.g. A bustling street at night...": "例如：夜晚熙攘的街道...",
         "e.g. Previous speaker just finished a long story...": "例如：上一位发言者刚讲完一个很长的故事...",
         "[amused] That's a great idea! [laughs] (Type '[' for tags)": "[愉快] 这是个很棒的想法！[笑声]（输入 '[' 可添加标签）",
@@ -2029,11 +2050,8 @@
         "Steady, efficient, and unhurried. Tone is empathetic, crisp, and reassuring.": "稳定、高效、不慌不忙。语气富有同理心，清晰且令人安心。",
 
         // --- v3.7.6 新功能菜单悬浮弹窗及子页面漏翻补全 ---
-        "Antigravity Agent Preview is now available": "Antigravity 代理预览版现已推出",
         "Try our SOTA general-purpose autonomous agent running in a remote, Google-hosted Linux environment.": "试用我们最先进的通用自主代理，在 Google 托管的远程 Linux 环境中运行。",
-        "Gemini 3.5 Flash is now available": "Gemini 3.5 Flash 现已推出",
         "Redefining the pareto frontier, delivering near-Pro level intelligence at a fraction of the cost and with unmatched speed.": "重新定义帕累托前沿，以极低成本与无可匹敌的速度提供接近 Pro 级的智能。",
-        "Gemini 3.1 Flash Lite is now GA": "Gemini 3.1 Flash Lite 现已正式发布",
         "Our most cost-efficient model, optimized for high-volume agentic tasks, translation, and simple data processing, is now generally available.": "我们性价比最高的模型，针对高吞吐智能体任务、翻译和简单数据处理进行了优化，现已正式发布。",
         "This agent can execute code, take real actions, and use large number of tokens. You can stop the agent at any time.": "此代理可执行代码、采取实际操作并使用大量 Token。你可以随时停止代理。",
         "Collapse agent disclaimer": "折叠代理免责声明",
@@ -2049,12 +2067,7 @@
         "Check that the URL was entered correctly and try again": "请检查 URL 是否输入正确，然后重试",
         "Go to library": "前往资料库",
         "Build an Android app": "构建 Android 应用",
-        "Contacts": "通讯录",
-        "Google Tasks": "Google Tasks",
-        "Google Chat": "Google Chat",
-        "Google Forms": "Google Forms",
-        "Google Keep": "Google Keep",
-        "Google Meet": "Google Meet"
+        "Contacts": "通讯录"
     });
 
     // --- v4.0.0 适配 2026-11 登录态新版全站 UI / Gemini 4 / Omni / Agent ---
@@ -2091,14 +2104,7 @@
         "/shortcuts. View keyboard shortcuts. Opens sub-menu": "/shortcuts · 查看快捷键（打开子菜单）",
 
         // 2. Playground 顶栏、空状态、工具栏与运行设置面板
-        "Introducing Gemini 4 Hydrogen": "重磅推出 Gemini 4 Hydrogen",
-        "Gemini 4 Hydrogen is here": "Gemini 4 Hydrogen 现已推出",
         "Try in Build": "在构建模式中试用",
-        "Now using Gemini 4 Hydrogen": "当前正在使用 Gemini 4 Hydrogen",
-        "Build with Gemini 4 Hydrogen": "使用 Gemini 4 Hydrogen 构建",
-        "Build with Gemini 4 Carbon": "使用 Gemini 4 Carbon 构建",
-        "Build with Gemini 4 Argon": "使用 Gemini 4 Argon 构建",
-        "Build with Gemini Managed Agents API": "使用 Gemini 托管代理 API 构建",
         "Cutting-edge intelligence, with speed and efficiency for everyday coding and agentic workflows.": "前沿智能，兼具速度与效率，专为日常编码和智能体工作流打造。",
         "Prompts to try": "推荐尝试的提示词",
         "Review my code before I ship it": "在上线前审查我的代码",
@@ -2187,7 +2193,6 @@
         "High-quality image generation and editing model with enhanced factuality, visual fidelity, and multi-turn consistency at Flash scale.": "具备增强事实性、视觉保真度和多轮一致性的 Flash 级高质量图像生成与编辑模型。",
         "Our smallest and most cost effective image generation and editing model, built for at scale usage.": "我们最小巧、最具性价比的图像生成与编辑模型，专为大规模调用打造。",
         "Our latest native image generation and editing model with crisp typography, multi-image composition, and tactile realism.": "我们最新的原生图像生成与编辑模型，具备清晰的文字排版、多图合成与逼真质感。",
-        "Generate images with Nano Banana 2.1": "使用 Nano Banana 2.1 生成图像",
         "Pin an editorial fashion collage on corkboard": "在软木板上钉一幅时尚杂志风拼贴画",
         "Design a minimalist botanical bird wallpaper": "设计极简植物飞鸟壁纸",
         "Draft an architectural plan & section blueprint": "绘制建筑平面与剖面蓝图",
@@ -2195,7 +2200,6 @@
         "Disassembled brass rangefinder knolling": "拆解黄铜旁轴相机平铺陈列图",
         "Swiss International Typographic poster": "瑞士国际主义排版风格海报",
         "Output format": "输出格式",
-        "Generate videos with Gemini Omni 1.2 Flash": "使用 Gemini Omni 1.2 Flash 生成视频",
         "Generate and edit up to 15 seconds of video with native audio from text, images and video, with stronger character and subject consistency.": "支持从文本、图像和视频生成及编辑最长 15 秒带原生音频的视频，具备更强的角色与主体一致性。",
         "Production-ready generative video with keyframe control and scene extension. Bring text, image, and video references to life, seamlessly extend scenes up to 30 seconds, and upscale outputs up to 4K.": "生产级生成式视频模型，支持关键帧控制与场景延展。让文本、图像和视频参考鲜活呈现，无缝延展至最长 30 秒，并支持最高 4K 超清放大。",
         "Lock a Snorricam on a charging knight": "使用身体绑定镜头跟拍冲锋的骑士",
@@ -2230,7 +2234,6 @@
         "Gemini 3.5 Live Translate Preview": "Gemini 3.5 实时翻译预览版",
         "A real-time speech-to-speech translation model delivering low latency translation for 70+ languages.": "实时语音到语音翻译模型，支持 70 多种语言的低延迟翻译。",
         "Our advanced, full-song generative model with enhanced audio fidelity and vocal clarity, optimized for precise prompt adherence and rich, cohesive musical arrangements.": "我们先进的完整歌曲生成模型，具备更高的音频保真度与人声清晰度，针对精准提示词遵循与丰富连贯的编曲进行了优化。",
-        "Describe the music you want to generate with Lyria 3.5": "描述你想用 Lyria 3.5 生成的音乐",
         "Compose full-length instrumental scores and vocal tracks with section-by-section arrangement control.": "支持逐段落编曲控制，创作完整长度的器乐配乐与人声曲目。",
         "Compose a cinematic orchestral hybrid score": "创作一段电影感管弦混合配乐",
         "Produce a 90s indie alt-rock anthem with vocals": "制作一首带人声的 90 年代独立另类摇滚赞歌",
@@ -2320,7 +2323,6 @@
         "Website": "网站",
         "Interactive Website": "交互式网站",
         "3D & WebGL": "3D 与 WebGL",
-        "Explore apps built with Gemini 4 Hydrogen": "探索使用 Gemini 4 Hydrogen 构建的应用",
         "Pelican Campus Quest": "鹈鹕校园大冒险 (Pelican Campus Quest)",
         "Mountain View Open-World 3D Bicycle Game: 16 TPU Hunt, Gym Breakout, Free Roam & Story Auto-Pilot, Lyria 3.5 WebAudio": "山景城开放世界 3D 单车游戏：16 颗 TPU 寻宝、体育馆突围、自由漫游与剧情自动巡航，配 Lyria 3.5 网页音频",
         "Gemini Supply": "Gemini 周边商店 (Gemini Supply)",
@@ -2353,6 +2355,119 @@
         "Cloud Console": "Cloud 控制台"
     });
 
+    // --- v4.1.0 适配 2026-12 登录态工作台新增 UI 与模型 ---
+    Object.assign(translations, {
+        // 1. 全局导航、设置与命令面板
+        "Decisions": "决策",
+        "User settings": "用户设置",
+        "User Settings": "用户设置",
+        "Other products": "其他产品",
+        "View AI Studio and Gemini status": "查看 AI Studio 与 Gemini 状态",
+        "Adjust the visual appearance.": "调整界面视觉外观。",
+        "Chat layout": "对话布局",
+        "Choose how prompts and responses appear in Playground.": "选择提示词与回复在实验室中的显示方式。",
+        "Bubbles": "气泡",
+        "Classic": "经典",
+        "Choose the keyboard shortcut for running a prompt.": "选择运行提示词的键盘快捷键。",
+        "Toggle predictive text suggestions.": "开关预测性文本输入建议。",
+        "Receive browser notifications when Build operations complete.": "当构建操作完成时接收浏览器通知。",
+        "Search the Gemini API documentation": "搜索 Gemini API 文档",
+        "/docs · Search the Gemini API documentation": "/docs · 搜索 Gemini API 文档",
+        "/docs. Search the Gemini API documentation. Opens sub-menu": "/docs · 搜索 Gemini API 文档（打开子菜单）",
+        "Upgrade": "升级",
+        "Gemini Managed Agents API": "Gemini 托管代理 API",
+
+        // 2. What's New 与 2026-12 新模型描述
+        "Our low-latency, real-time dialogue model optimized for fluid, uninterrupted conversations with optional thinking and seamless, background async function calling.": "低延迟实时对话模型，针对流畅不间断的交谈优化，支持可选思考与无缝后台异步函数调用。",
+        "Our most advanced music generation and editing model for 48 kHz stereo songs up to 5 minutes, supporting instrumental audio references and iterative song and stem editing.": "我们最先进的音乐生成与编辑模型，支持生成最长 5 分钟的 48 kHz 立体声歌曲，并支持器乐音频参考以及歌曲与分轨的迭代编辑。",
+        "Next-generation image generation and precision editing with native alpha transparency, layer decomposition, object segmentation, and enhanced spatial control.": "新一代图像生成与精准编辑模型，支持原生 Alpha 透明通道、图层分解、对象分割与增强空间控制。",
+        "Real-time voice and video with lower latency, proactive video, and an expanded voice catalog.": "更低延迟的实时语音与视频对话，支持主动视频理解与更丰富的音色库。",
+        "Real-time speech-to-speech translation for 70+ languages. Starts translating while the speaker is still talking, keeps the speaker's voice or uses a preset voice, and auto-detects the spoken language for two-way conversations.": "支持 70 多种语言的实时语音到语音翻译。说话人尚未讲完即可同步开始翻译，可保留原声或选用预设音色，并自动检测双向对话语种。",
+        "Frontier-level intelligence with fast end-to-end task completion across complex software engineering, analytical, and science workflows.": "前沿级智能，在复杂软件工程、分析与科研工作流中实现快速的端到端任务交付。",
+        "Our first real-time interactive world model. Generate, explore, and direct dynamic 3D-consistent video and native audio environments on the fly using text prompts, a starting reference image, and live keyboard and mouse controls.": "我们首个实时交互式世界模型。可通过文本提示词、起始参考图及实时键鼠操控，即时生成、探索并导演动态 3D 一致视频与原生音频环境。",
+        "Build interactive 3D tours, neighborhood guides, or route planners, and more. Try it today with zero setup, or easily link your existing Google Cloud project.": "构建交互式 3D 导览、街区指南或路线规划等应用。零配置即可立即试用，也可轻松关联现有 Google Cloud 项目。",
+        "Our fastest, most capable model for the Decisions API. Full native multimodality, zero output tokens.": "面向 Decisions API 最快、最强的模型，全面原生多模态支持且零输出 Token。",
+        "Gemini Decisions API Playground": "Gemini Decisions API 实验室",
+        "Doorstep Parcels QA": "门前包裹质检",
+        "Speed Sketch": "极速草图",
+
+        // 3. Playground / 模态子页 (Images / Live / Music / Speech)
+        "Temporary chat · Your conversations won't be saved. However, any files you upload will be saved to your Google Drive. Logging policy still applies even in Temporary chat. See data use policy.": "临时对话 · 你的对话不会被保存。不过，上传的文件仍会保存到 Google 云端硬盘。即使在临时对话中，日志记录政策依然适用。查看数据使用政策。",
+        "Your conversations won't be saved. However, any files you upload will be saved to your Google Drive. Logging policy still applies even in Temporary chat. See": "你的对话不会被保存。不过，上传的文件仍会保存到你的 Google 云端硬盘。即使在临时对话中，日志记录政策仍然适用。查看",
+        "Hide frozen lake": "隐藏冰湖特效",
+        "Show frozen lake": "显示冰湖特效",
+        "Insert images、videos、audio或files": "插入图片、视频、音频或文件",
+        "Insert images、videos或files": "插入图片、视频或文件",
+        "Background": "背景",
+        "Opaque": "不透明",
+        "Transparent": "透明",
+        "Image search": "图像搜索",
+        "Talk naturally in real time over voice, camera, or screen share. Interrupt anytime.": "通过语音、摄像头或屏幕共享自然实时对话，随时可打断。",
+        "Call Live": "发起实时通话",
+        "Just start talking": "直接开始说话",
+        "Share my screen": "共享我的屏幕",
+        "A tab, window, or app": "标签页、窗口或应用",
+        "Stream webcam": "开启摄像头流",
+        "Point it at anything": "对准任意画面",
+        "Describe the music you want to generate": "描述你想生成的音乐",
+        "Add audio to the prompt": "向提示词添加音频",
+        "Sunlit chamber strings": "阳光室内弦乐",
+        "Arcade rhythm game": "街机节奏音游",
+        "The Grizzled Detective": "沧桑侦探",
+        "The Meditation Guide": "冥想导师",
+        "The Hype Announcer": "热血解说员",
+        "The Regal Monarch": "威严君主",
+        "The Late-Night DJ": "深夜电台 DJ",
+        "The Cheeky Sidekick": "俏皮搭档",
+        "The Mad Scientist": "疯狂科学家",
+
+        // 4. Build / Gallery / My Apps / Bundled App
+        "Available on Google AI Pro & Ultra": "适用于 Google AI Pro 与 Ultra 方案",
+        "3D & games": "3D 与游戏",
+        "Web apps & websites": "Web 应用与网站",
+        "Live voice": "实时语音",
+        "Maps & travel": "地图与出行",
+        "Media & music": "媒体与音乐",
+        "Create editable layers": "创建可编辑图层",
+        "Sort, score & decide": "排序、评分与决策",
+        "Live translation": "实时翻译",
+        "Create playable worlds": "创建可玩世界",
+        "Analyze docs & files": "分析文档与文件",
+        "Run deep research": "运行深度研究",
+        "Smart search & match": "智能搜索与匹配",
+        "Cloud SQL & Auth": "Cloud SQL 与身份验证",
+        "Google Maps Platform": "Google 地图平台",
+        "Add AI features": "添加 AI 功能",
+        "Gallery apps": "画廊应用",
+        "Browse all": "浏览全部",
+        "By you": "由你创建",
+        "Recents": "最近使用",
+        "By others": "他人分享",
+        "Filter the list of my apps": "筛选我的应用列表",
+        "No apps yet. As you build and view apps, they'll appear here.": "暂无应用。你构建和查看过的应用将会显示在这里。",
+        "Allow Drive access to view apps stored in Drive.": "允许访问云端硬盘以查看存储在云端硬盘中的应用。",
+        "Search across hundreds of apps created using Gemini models on AI Studio...": "搜索数百个在 AI Studio 上使用 Gemini 模型创建的应用...",
+        "App & Website Templates": "应用与网站模板",
+        "Frontier-level intelligence with a significant improvement in task completion time.": "前沿级智能，任务完成速度显著提升。",
+        "Nano Banana 2 Lite and Gemini Omni Flash": "Nano Banana 2 Lite 与 Gemini Omni Flash",
+        "Remix to make this app your own": "复刻此应用以进行自定义修改",
+        "Here are some ideas to try": "这里有一些可以尝试的创意",
+        "View more": "查看更多",
+        "Next suggestion": "下一条建议",
+        "Artifacts": "产物",
+        "No artifacts to show": "暂无产物可显示",
+        "When Gemini makes an implementation plan, it will show up here. Try asking for a plan in your next prompt.": "当 Gemini 生成实现计划时会显示在这里。下次提问时不妨让它先制定计划。",
+
+        // 5. History / Agent Dashboard / Usage / Logs
+        "Allow Drive access to see your recent prompts.": "允许访问云端硬盘以查看最近的提示词。",
+        "Allow Google AI Studio to access Drive to view shared prompts": "允许 Google AI Studio 访问云端硬盘以查看共享提示词",
+        "No agents yet": "暂无代理",
+        "See the quickstart guide to create your first agent with custom instructions, skills, and a sandboxed environment.": "查看快速入门指南，使用自定义指令、技能和沙箱环境创建你的第一个代理。",
+        "View quickstart": "查看快速入门",
+        "Usage data may take up to 15 minutes to update. Usage information displayed is for the API and does not reflect AI Studio usage, which is offered free of charge (when no API key is selected). For latency/traffic data & method filtering please visit the Cloud Console": "用量数据最多可能有 15 分钟更新延迟。此处显示的是 API 用量，不包含 AI Studio 界面中的免费使用（未选择 API 密钥时免费）。如需延迟/流量数据与方法筛选，请访问 Cloud 控制台。",
+        "Gemini API Logs": "Gemini API 日志"
+    });
+
 
 
     const defaultValueTranslations = new Map([
@@ -2361,17 +2476,12 @@
         ["Good morning! It’s 68°F and sunny. Traffic is a bit heavy today, so I’d suggest leaving ten minutes early for your 9:00 AM meeting. Regarding your support ticket: I definitely hear your frustration with that billing error. I’ve submitted and confirmed a request for a full refund on your behalf. You should see those funds back in your account within three business days.", "早上好！现在是 68°F，天气晴朗。今天交通有点拥堵，所以建议你为 9:00 的会议提前十分钟出发。关于你的支持工单：我完全理解你对账单错误的沮丧。我已经代表你提交并确认了全额退款申请。你应该会在三个工作日内看到款项退回到账户。"]
     ]);
 
+    function isSafeTemplateTarget(str, maxLen = 72) {
+        return Boolean(str && str.length <= maxLen && !/[,\n;!?]|\.(?!\d)/.test(str));
+    }
+
     const regexReplacements = [
-        // --- 修复价格显示汉化 (动态价格匹配) ---
-        // 放在最前面以优先匹配整句话
-        { regex: /^All context lengths ?• ?Input: (\$[0-9.]+) \/ Output: (\$[0-9.]+)$/i, replacement: "所有上下文长度 • 输入: $1 / 输出: $2" },
-        { regex: /^Image \(\*Output per image\) ?• ?Input: (\$[0-9.]+) \/ Output: (\$[0-9.]+)$/i, replacement: "图像 (*每张图像输出) • 输入: $1 / 输出: $2" },
-        { regex: /^Text ?• ?Input: (\$[0-9.]+) \/ Output: (\$[0-9.]+)$/i, replacement: "文本 • 输入: $1 / 输出: $2" },
-        { regex: /^Text, image and video ?• ?Input: (\$[0-9.]+) \/ Output: (\$[0-9.]+)$/i, replacement: "文本、图像和视频 • 输入: $1 / 输出: $2" },
-        { regex: /^Audio ?• ?Input: (\$[0-9.]+) \/ Output: (\$[0-9.]+)$/i, replacement: "音频 • 输入: $1 / 输出: $2" },
-        { regex: /^Audio\/Video ?• ?Input: (\$[0-9.]+) \/ Output: (\$[0-9.]+)$/i, replacement: "音频/视频 • 输入: $1 / 输出: $2" },
-        { regex: /^Image\/video ?• ?Input: (\$[0-9.]+) \/ Output: (\$[0-9.]+)$/i, replacement: "图像/视频 • 输入: $1 / 输出: $2" },
-        { regex: /^Image\/video ?• ?Input: (\$[0-9.]+) \/ Output: \$$/i, replacement: "图像/视频 • 输入: $1 / 输出: $" },
+        // 1. 完整多句说明、警告与特殊格式（最高优先级，避免被通用前缀规则截断）
         {
             regex: /^API pricing per 1M tokens\.\s*Usage in AI Studio UI is free of charge when no API key is selected\.?$/i,
             replacement: "每 100 万 Token 的 API 定价。未选择 API 密钥时，AI Studio UI 中的使用免费。"
@@ -2394,73 +2504,83 @@
             replacement: (_, totalPrice, tokens, pricePerImage) =>
                 `图像输出定价为每 1,000,000 Token ${totalPrice}。最高 1024x1024 的输出图像消耗 ${tokens} Token，约 ${pricePerImage}/张。未选择 API 密钥时，AI Studio UI 中的使用免费。`
         },
-        { regex: /^Create music with Lyria$/i, replacement: "使用 Lyria 创作音乐" },
-        { regex: /^Text to Speech(?: and| &) Music$/i, replacement: "文字转语音与音乐" },
-        { regex: /^Explore our text to speech and music generation models\.?$/i, replacement: "探索我们的文字转语音与音乐生成模型。" },
-        { regex: /^Generate high[- ]quality music and audio tracks from text descriptions using our newest audio model\.?$/i, replacement: "使用我们最新的音频模型，根据文本描述生成高质量音乐与音轨。" },
-        { regex: /^Gemini 3\.1 Flash[- ]Lite Preview$/i, replacement: "Gemini 3.1 Flash Lite 预览版" },
-
-        { regex: /^Thinking budget: (\d+)%$/, replacement: "思考预算: $1%" },
-        { regex: /^Thinking budget: Auto$/, replacement: "思考预算: 自动" },
-        { regex: /^([\d,]+) tokens$/i, replacement: "$1 令牌" },
-        { regex: /^Model: (.+)$/, replacement: "模型: $1" },
-        { regex: /^'Item: Apple, Price: \$1'. Extract name, price to JSON.$/, replacement: "'商品: 苹果, 价格: $1'. 提取名称, 价格为 JSON." },
-        { regex: /^Points to (.+)$/, replacement: "指向 $1" },
         {
-            regex: /^Knowledge cut off: (.+)$/,
-            replacement: (_, cutoffText) => `知识截止日期: ${translateEnglishDateFragments(cutoffText)}`
+            regex: /^Be careful when adding new domains to the allowlist[\s\S]*?may perform unintended actions\s*·\s*(\d+)\s*rules?$/i,
+            replacement: "向白名单添加新域名时请务必谨慎——这将授予代理访问这些服务的权限。如果包含凭据，代理便能以您的身份进行认证并执行操作，可能会产生非预期行为 · $1 条规则"
         },
-        { regex: /^Open (.+)$/, replacement: "打开 $1" },
-        { regex: /^Open app debug panel to view (\d+) logs$/, replacement: "打开应用调试面板（查看 $1 条日志）" },
-        { regex: /^Thought for (\d+) seconds$/, replacement: "思考了 $1 秒" },
-        { regex: /^Edited (\d+) file$/, replacement: "已编辑 $1 个文件" },
-        { regex: /^Edited (\d+) files$/, replacement: "已编辑 $1 个文件" },
-        { regex: /^(.*) Ran for (\d+)s$/, replacement: "$1 运行了 $2 秒" },
-        { regex: /^\*: This is an estimated cost if you make the same request via API\.$/, replacement: "*：如果通过 API 发起相同请求，这是预估费用。" },
+        {
+            regex: /^Up to ([\d,]+)\.\s*Responses beyond ([\d,]+) tokens continue automatically in multiple parts, so they take longer\.?$/i,
+            replacement: "最高支持 $1。超过 $2 Token 的回复会自动分段继续生成，因此耗时更长。"
+        },
+        {
+            regex: /^(.+?) is only available with a Google AI plan, or pay per request with an API key\. Upgrade for expanded model access, higher limits, advanced features, and more\.?$/i,
+            replacement: (_, modelName) => `${translateModelName(modelName)} 仅对 Google AI 订阅方案开放，或使用 API 密钥按次付费使用。升级即可获得更多模型访问权限、更高限额、高级功能等。`
+        },
+        {
+            regex: /^This model is deprecated and will be shut down on (.+?);\s*please switch to (.+?)\.?$/i,
+            replacement: (_, dateText, targetModel) => `此模型已弃用，将于 ${translateEnglishDateFragments(dateText.trim())} 停用；请切换至 ${targetModel.trim()}。`
+        },
+        {
+            regex: /^This agent uses (.+?) pricing\.?$/i,
+            replacement: (_, modelName) => `此代理使用 ${translateModelName(modelName)} 的定价。`
+        },
         { regex: /^Set Gemini API spend cap for (.+)$/, replacement: "为 $1 设置 Gemini API 费用上限" },
         { regex: /^Your usage will pause when the cap is reached\. May be subject to overages during 10 minute processing latency\.$/, replacement: "达到上限后，你的使用将暂停。在 10 分钟处理延迟期间，可能仍会出现超额使用。" },
         {
             regex: /^Your total cost \((.+)\)$/,
             replacement: (_, rangeText) => `总费用（${translateEnglishDateFragments(rangeText)}）`
         },
-        { regex: /^Google Account: (.+)$/, replacement: "Google 账户：$1" },
-        { regex: /Input: (\$[0-9.]+) \/ Output: (\$[0-9.]+)/, replacement: "输入: $1 / 输出: $2" },
+        { regex: /^Select key "(.+)" as part of project "(.+)"$/i, replacement: "为项目“$2”选择密钥“$1”" },
+        { regex: /^\*: This is an estimated cost if you make the same request via API\.$/, replacement: "*：如果通过 API 发起相同请求，这是预估费用。" },
+        { regex: /^'Item: Apple, Price: \$1'. Extract name, price to JSON.$/, replacement: "'商品: 苹果, 价格: $1'. 提取名称, 价格为 JSON." },
+        { regex: /^Press Tab to use an example:\s*(.+)$/, replacement: "按 Tab 使用示例：$1" },
+
+        // 2. 特定界面动态组件（先于宽泛 Open/Manage 规则）
+        { regex: /^Open app debug panel to view (\d+) logs?$/, replacement: "打开应用调试面板（查看 $1 条日志）" },
+        { regex: /^Create music with Lyria$/i, replacement: "使用 Lyria 创作音乐" },
+        { regex: /^Text to Speech(?: and| &) Music$/i, replacement: "文字转语音与音乐" },
+        { regex: /^Explore our text to speech and music generation models\.?$/i, replacement: "探索我们的文字转语音与音乐生成模型。" },
+        { regex: /^Generate high[- ]quality music and audio tracks from text descriptions using our newest audio model\.?$/i, replacement: "使用我们最新的音频模型，根据文本描述生成高质量音乐与音轨。" },
+        { regex: /^Gemini 3\.1 Flash[- ]Lite Preview$/i, replacement: "Gemini 3.1 Flash Lite 预览版" },
+        { regex: /^Thinking budget: (\d+)%$/, replacement: "思考预算: $1%" },
+        { regex: /^Thinking budget: Auto$/, replacement: "思考预算: 自动" },
+        { regex: /^([\d,]+) tokens$/i, replacement: "$1 令牌" },
         { regex: /^<=(\d+)K tokens$/i, replacement: "<=$1K 令牌" },
         { regex: /^> ?(\d+)K tokens$/i, replacement: "> $1K 令牌" },
         { regex: /^All context lengths$/, replacement: "所有上下文长度" },
         { regex: /^(\d+) tokens \/ image$/, replacement: "$1 Token / 图像" },
-        { regex: /^(\d+) key$/, replacement: "$1 个密钥" },
-        { regex: /^(\d+) keys$/, replacement: "$1 个密钥" },
+        { regex: /^(\d+) keys?$/, replacement: "$1 个密钥" },
         { regex: /^Tier (\d+)$/, replacement: "层级 $1" },
         { regex: /^Paid tier (\d+)$/, replacement: "付费层级 $1" },
+        { regex: /^just now$/i, replacement: "刚刚" },
+        { regex: /^(\d+)\s+second(?:s)? ago$/i, replacement: "$1 秒前" },
         { regex: /^(\d+)\s+minute(?:s)? ago$/i, replacement: "$1 分钟前" },
         { regex: /^(\d+)\s+hour(?:s)? ago$/i, replacement: "$1 小时前" },
         { regex: /^(\d+)\s+day(?:s)? ago$/i, replacement: "$1 天前" },
         { regex: /^(\d+)\s+week(?:s)? ago$/i, replacement: "$1 周前" },
         { regex: /^(\d+)\s+month(?:s)? ago$/i, replacement: "$1 个月前" },
         { regex: /^(\d+)\s+year(?:s)? ago$/i, replacement: "$1 年前" },
+        { regex: /^(\d{1,2})\s*月\s*(\d{1,2}),\s*(\d{4})$/, replacement: (_, m, d, y) => `${y}年${parseInt(m, 10)}月${parseInt(d, 10)}日` },
         {
             regex: /^(Jan|January|Feb|February|Mar|March|Apr|April|May|Jun|June|Jul|July|Aug|August|Sep|Sept|September|Oct|October|Nov|November|Dec|December)\s+(\d{1,2}),\s+(\d{4})$/i,
             replacement: (_, month, day, year) => `${year}年${monthNameToNumber(month)}月${parseInt(day, 10)}日`
         },
-        // --- v2.5 新增动态正则 ---
         { regex: /^Speaker (\d+)$/, replacement: "发言者 $1" },
         { regex: /^Speaker (\d+) settings$/, replacement: "发言者 $1 设置" },
         { regex: /^Speaker (\d+) dialog$/, replacement: "发言者 $1 对话" },
-        // --- 分享对话框正则 ---
         { regex: /^Share "(.*)"$/, replacement: "分享 \"$1\"" },
-        { regex: /^Deep Research Preview \((.+)\)$/i, replacement: "深度研究预览版（$1）" },
-        { regex: /^Deep Research Max Preview \((.+)\)$/i, replacement: "深度研究 Max 预览版（$1）" },
-        { regex: /^(.+) Preview \((Jan|January|Feb|February|Mar|March|Apr|April|May|Jun|June|Jul|July|Aug|August|Sep|Sept|September|Oct|October|Nov|November|Dec|December)-(\d{1,2})-(\d{4})\)$/i, replacement: (_, name, month, day, year) => `${name} 预览版（${year}年${monthNameToNumber(month)}月${parseInt(day, 10)}日）` },
+        { regex: /^Edited (\d+) files?$/, replacement: "已编辑 $1 个文件" },
+        { regex: /^(.*) Ran for (\d+)s$/, replacement: "$1 运行了 $2 秒" },
+        { regex: /^Thought for (\d+) seconds?$/, replacement: "思考了 $1 秒" },
+        { regex: /^([A-Za-z0-9 ]+?)\s*·\s*Discovered by (.+)$/, replacement: (_, el, author) => `${el.trim()} · 发现者：${author.trim()}` },
         { regex: /^Google Account: (.+)$/i, replacement: "Google 账户：$1" },
-        { regex: /^Manage (.+)$/i, replacement: "管理 $1" },
-        { regex: /^Link an (.+)$/i, replacement: "关联 $1" },
+        { regex: /^Model: (.+)$/, replacement: "模型: $1" },
+        { regex: /^Points to (.+)$/, replacement: "指向 $1" },
+        {
+            regex: /^Knowledge cut off: (.+)$/,
+            replacement: (_, cutoffText) => `知识截止日期: ${translateEnglishDateFragments(cutoffText)}`
+        },
         { regex: /^Release date: (.+)$/i, replacement: (_, dateText) => `发布日期: ${translateEnglishDateFragments(dateText)}` },
-        { regex: /^Image \(\*Output per image\) • Output: (\$[0-9.]+)$/i, replacement: "图像 (*每张图像输出) • 输出: $1" },
-        { regex: /^Video \(\*Output per video\) • Output: (\$[0-9.]+)$/i, replacement: "视频 (*每个视频输出) • 输出: $1" },
-        { regex: /^Video \(\*Output per video (720p|1080p)\) • Output: (\$[0-9.]+)$/i, replacement: "视频 (*每个 $1 视频输出) • 输出: $2" },
-        { regex: /^Song generation \(\*Output per song\) • Output: (\$[0-9.]+\/req)$/i, replacement: "歌曲生成 (*每首歌输出) • 输出: $1" },
-        { regex: /^Image\/video • Input: (\$[0-9.]+)$/i, replacement: "图像/视频 • 输入: $1" },
         {
             regex: /^(Harassment|Hate(?: speech)?|Sexually [Ee]xplicit|Dangerous [Cc]ontent|Civic [Ii]ntegrity)\s*·\s*(Off|Block none|Block few|Block some|Block most)$/,
             replacement: (_, category, threshold) => {
@@ -2483,25 +2603,16 @@
             }
         },
         {
-            regex: /^Be careful when adding new domains to the allowlist[\s\S]*?may perform unintended actions\s*·\s*(\d+)\s*rules?$/i,
-            replacement: "向白名单添加新域名时请务必谨慎——这将授予代理访问这些服务的权限。如果包含凭据，代理便能以您的身份进行认证并执行操作，可能会产生非预期行为 · $1 条规则"
-        },
-        {
             regex: /^(.*?)\s*·\s*(?:(New|Paid|Preview|Experimental)\s*·\s*)?([a-z]+-[a-z0-9.-]+)$/,
             replacement: (_, modelName, badge, modelId) => {
-                const nameTrim = modelName.trim();
-                const translatedName = translations[nameTrim] || nameTrim;
+                const translatedName = translateModelName(modelName);
                 const badgeMap = { New: '新', Paid: '付费', Preview: '预览', Experimental: '实验性' };
                 return badge
                     ? `${translatedName} · ${badgeMap[badge] || badge} · ${modelId}`
                     : `${translatedName} · ${modelId}`;
             }
         },
-        { regex: /^Select key "(.+)" as part of project "(.+)"$/i, replacement: "为项目“$2”选择密钥“$1”" },
         { regex: /^Run\s+(Ctrl|Cmd|⌘)(.*)$/, replacement: "运行 $1$2" },
-        { regex: /^Now using (.+)$/, replacement: (_, modelName) => `当前正在使用 ${translations[modelName.trim()] || modelName.trim()}` },
-        { regex: /^Press Tab to use an example:\s*(.+)$/, replacement: "按 Tab 使用示例：$1" },
-        { regex: /^Up to ([\d,]+)\.\s*Responses beyond ([\d,]+) tokens continue automatically in multiple parts, so they take longer\.?$/i, replacement: "最高支持 $1。超过 $2 Token 的回复会自动分段继续生成，因此耗时更长。" },
         { regex: /^Recent activity\.\s*(.+?)\.\s*Chat session$/, replacement: "最近活动 · $1 · 聊天会话" },
         { regex: /^Recent activity\.\s*(.+?)\.\s*Vibe coding session$/, replacement: "最近活动 · $1 · 氛围编程会话" },
         { regex: /^(.+?)\s*·\s*Chat session$/, replacement: "$1 · 聊天会话" },
@@ -2511,6 +2622,10 @@
             replacement: (full, pageName) => {
                 const titleMap = {
                     'Build': '构建',
+                    'Apps': '应用',
+                    'Gallery': '应用画廊',
+                    'Agents': '代理',
+                    'Models': '模型',
                     'Projects': '项目',
                     'Usage': '用量',
                     'Spend': '支出',
@@ -2519,18 +2634,126 @@
                     'Music': '音乐',
                     'History': '历史记录',
                     'Playground': 'AI 实验室',
+                    'New chat': '新建对话',
                     'Rate Limit': '速率限制',
                     'Rate Limits': '速率限制',
                     'API Keys': 'API 密钥',
                     'Case studies': '客户案例',
-                    'Documentation': '文档'
+                    'Documentation': '文档',
+                    'Changelog': '变更日志',
+                    'Live': '实时对话',
+                    'Images': '图像',
+                    'Video': '视频',
+                    'Audio': '音频',
+                    'Decisions': '决策'
                 };
                 const key = pageName.trim();
                 return titleMap[key] ? `${titleMap[key]} | Google AI Studio` : full;
             }
         },
-        { regex: /^Selected (.+)$/i, replacement: (_, m) => `已选择 ${translations[m.trim()] || m.trim()}` },
-        { regex: /^Build with (.+)$/, replacement: (_, m) => `使用 ${translations[m.trim()] || m.trim()} 构建` }
+
+        // 3. 泛化模型与功能模板（按具体到宽泛排序）
+        { regex: /^Deep Research Max Preview \((.+)\)$/i, replacement: (_, d) => `深度研究 Max 预览版（${translateEnglishDateFragments(d)}）` },
+        { regex: /^Deep Research Preview \((.+)\)$/i, replacement: (_, d) => `深度研究预览版（${translateEnglishDateFragments(d)}）` },
+        { regex: /^(.+?) Preview \((Jan|January|Feb|February|Mar|March|Apr|April|May|Jun|June|Jul|July|Aug|August|Sep|Sept|September|Oct|October|Nov|November|Dec|December)-(\d{1,2})-(\d{4})\)$/i, replacement: (_, name, month, day, year) => `${translateModelName(name)} 预览版（${year}年${monthNameToNumber(month)}月${parseInt(day, 10)}日）` },
+        {
+            regex: /^Introducing (.+)$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('重磅推出', translateModelName(m), '') : full
+        },
+        {
+            regex: /^(.+?) is now available$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('', translateModelName(m), '现已推出') : full
+        },
+        {
+            regex: /^(.+?) is now GA$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('', translateModelName(m), '现已正式发布') : full
+        },
+        {
+            regex: /^(.+?) is here\s*·\s*(.+?)\s*·\s*Start building$/,
+            replacement: (_, m, desc) => {
+                const descTrim = desc.trim();
+                const descZh = translations[descTrim] || descTrim;
+                return `${spaceIfAsciiEdge('', translateModelName(m), '现已推出')} · ${descZh} · 开始创作`;
+            }
+        },
+        {
+            regex: /^(.+?) is here$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('', translateModelName(m), '现已推出') : full
+        },
+        {
+            regex: /^Start a chat with (.+)$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('开始与', translateModelName(m), '对话') : full
+        },
+        {
+            regex: /^Talk with (.+)$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('与', translateModelName(m), '实时对话') : full
+        },
+        {
+            regex: /^Route, score, and verify with (.+)$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('使用', translateModelName(m), '进行路由、评分与校验') : full
+        },
+        {
+            regex: /^Generate images with (.+)$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('使用', translateModelName(m), '生成图像') : full
+        },
+        {
+            regex: /^Generate videos with (.+)$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('使用', translateModelName(m), '生成视频') : full
+        },
+        {
+            regex: /^Generate speech with (.+)$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('使用', translateModelName(m), '生成语音') : full
+        },
+        {
+            regex: /^Create (\d+) second videos with (.+)$/,
+            replacement: (full, sec, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('使用', translateModelName(m), `生成 ${sec} 秒视频`) : full
+        },
+        {
+            regex: /^Create tracks with (.+)$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('使用', translateModelName(m), '创作曲目') : full
+        },
+        {
+            regex: /^Design with (.+)$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('使用', translateModelName(m), '设计') : full
+        },
+        {
+            regex: /^Describe the music you want to generate with (.+)$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('描述你想用', translateModelName(m), '生成的音乐') : full
+        },
+        {
+            regex: /^Explore apps built with (.+)$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('探索使用', translateModelName(m), '构建的应用') : full
+        },
+        {
+            regex: /^Build with (.+)$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('使用', translateModelName(m), '构建') : full
+        },
+        {
+            regex: /^Now using (.+)$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('当前正在使用', translateModelName(m), '') : full
+        },
+        {
+            regex: /^Selected (.+)$/i,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('已选择', translateModelName(m), '') : full
+        },
+        {
+            regex: /^Unlock (.+)$/,
+            replacement: (full, m) => isSafeTemplateTarget(m) ? spaceIfAsciiEdge('解锁', translateModelName(m), '') : full
+        },
+
+        // 4. 宽泛动作兜底规则（置于末尾）
+        {
+            regex: /^Open (.+)$/,
+            replacement: (full, m) => isSafeTemplateTarget(m, 60) ? spaceIfAsciiEdge('打开', translateModelName(m), '') : full
+        },
+        {
+            regex: /^Manage (.+)$/i,
+            replacement: (full, m) => isSafeTemplateTarget(m, 60) ? spaceIfAsciiEdge('管理', translateModelName(m), '') : full
+        },
+        {
+            regex: /^Link an (.+)$/i,
+            replacement: (full, m) => isSafeTemplateTarget(m, 60) ? spaceIfAsciiEdge('关联', translateModelName(m), '') : full
+        }
     ];
 
     function applySpecialElementTranslations(node) {
@@ -2550,7 +2773,7 @@
             const match = text.match(/^([\d,]+)\s*tokens$/i);
             if (match) {
                 node.textContent = `${match[1]} 令牌`;
-                translationCache.set(text, `${match[1]} 令牌`);
+                setTranslationCache(text, `${match[1]} 令牌`);
             }
         }
 
@@ -2569,15 +2792,25 @@
                         lastHandledText.set(word.firstChild, word.firstChild.nodeValue);
                     }
                 });
-                translationCache.set('Build your ideas with Gemini', '用 Gemini 将创意变成 APP');
-                translationCache.set('构建APP your ideas with Gemini', '用 Gemini 将创意变成 APP');
+                setTranslationCache('Build your ideas with Gemini', '用 Gemini 将创意变成 APP');
+                setTranslationCache('构建APP your ideas with Gemini', '用 Gemini 将创意变成 APP');
             }
         }
     }
 
-    const SKIP_ELEMENT_SELECTOR = 'script, style, noscript, svg, pre, code, mat-icon, .material-symbols-outlined, .material-symbols-rounded, .google-symbols, .material-icons, .monaco-editor, .cm-editor, .code-block, .hljs, .prism, .xterm, [contenteditable="true"]';
-    const SKIP_TEXT_ANCESTOR_SELECTOR = `${SKIP_ELEMENT_SELECTOR}, textarea, ms-chat-turn ms-cmark-node`;
+    const SKIP_ELEMENT_SELECTOR = 'script, style, noscript, svg, canvas, pre, code, mat-icon, .notranslate, .material-symbols-outlined, .material-symbols-rounded, .google-symbols, .material-icons, .monaco-editor, .cm-editor, .code-block, .hljs, .prism, .xterm, [contenteditable="true"], #aistudio-zh-audit-root';
+    const SKIP_TEXT_ANCESTOR_SELECTOR = `${SKIP_ELEMENT_SELECTOR}, textarea, ms-chat-turn ms-cmark-node, ms-chat-turn .user-prompt-container, ms-chat-turn ms-prompt-chunk, ms-music-turn-feed`;
     const TRANSLATABLE_ATTRS = ['aria-label', 'aria-description', 'placeholder', 'mattooltip', 'title', 'data-tooltip', 'data-after-input', 'dialoglabel'];
+
+    function setTranslationCache(key, value) {
+        if (translationCache.size >= MAX_CACHE_SIZE) {
+            const firstKey = translationCache.keys().next().value;
+            if (firstKey !== undefined) {
+                translationCache.delete(firstKey);
+            }
+        }
+        translationCache.set(key, value);
+    }
 
     /**
      * 判断元素节点是否应该被跳过 (代码块与图标保护)
@@ -2595,21 +2828,24 @@
     }
 
     /**
-     * 统一翻译查询（空白符与弯引号归一化）
+     * 统一翻译查询（空白符与弯直引号归一化 + 负缓存与快路径）
      */
     function lookupTranslation(rawStr) {
         if (!rawStr) return null;
-        const normalized = rawStr.replace(/\s+/g, ' ').trim();
+        const normalized = normalizeQuotes(rawStr.replace(/\s+/g, ' ').trim());
         if (!normalized) return null;
 
         if (translationCache.has(normalized)) {
             return translationCache.get(normalized);
         }
 
-        let translated = translations[normalized];
-        if (!translated && normalized.includes('’')) {
-            translated = translations[normalized.replace(/’/g, "'")];
+        // 快路径：不含英文字母、非半本地化月日且非 *: 提示句时直接负缓存跳过正则扫描
+        if (!/[A-Za-z]/.test(normalized) && !/\d\s*月\s*\d/.test(normalized) && !normalized.startsWith('*:')) {
+            setTranslationCache(normalized, null);
+            return null;
         }
+
+        let translated = translations[normalized];
 
         if (!translated && normalized.startsWith('Google AI Studio uses cookies')) {
             translated = 'Google AI Studio 使用 Google 的 Cookie 来提供和增强其服务质量，并分析流量。';
@@ -2632,10 +2868,469 @@
         }
 
         if (translated && translated !== normalized) {
-            translationCache.set(normalized, translated);
+            setTranslationCache(normalized, translated);
             return translated;
         }
+
+        setTranslationCache(normalized, null);
         return null;
+    }
+
+    // =========================================================================
+    // 内置漏翻采集与导出（默认关闭，纯 DOM API 构建，兼容 Trusted Types）
+    // =========================================================================
+    let auditEnabled = false;
+    let auditPanelVisible = false;
+    let auditPanelCollapsed = false;
+    let auditFilterText = '';
+    const auditEntries = new Map();
+    let auditPanelRefs = null;
+    let auditRenderScheduled = false;
+
+    function getCurrentRoutePath() {
+        try {
+            return `${location.pathname || '/'}${location.search || ''}`;
+        } catch (_) {
+            return '/';
+        }
+    }
+
+    function shouldCollectMissing(text, node) {
+        if (!auditEnabled || !text) return false;
+        const clean = normalizeQuotes(text.replace(/\s+/g, ' ').trim());
+        if (clean.length < 2 || clean.length > 400) return false;
+        if (AUDIT_IGNORED_TERMS.has(clean)) return false;
+        if (!/[A-Za-z]{2}/.test(clean)) return false;
+
+        // 过滤邮箱、URL、API Key、GCP 项目前缀与纯模型 ID
+        if (/@/.test(clean) || /https?:\/\//i.test(clean)) return false;
+        if (/AIza[0-9A-Za-z_-]{10,}/.test(clean)) return false;
+        if (/(?:projects\/|gen-lang-client-)/i.test(clean)) return false;
+        if (/^[a-z0-9]+(?:-[a-z0-9.]+)+$/.test(clean)) return false;
+
+        // 过滤纯数字、金额、尺寸与快捷键组合
+        if (/^[v$]?\d[\d.,:%/+-]*(?:\s*(?:fps|px|kb|mb|gb|tb|ms|s|m|h|k|b))?$/i.test(clean)) return false;
+        if (/^(?:(?:Ctrl|Cmd|CmdOrCtrl|Shift|Alt|Option|Meta|⌘|⌥|⌃|⇧)\s*[+/]\s*)+(?:[A-Za-z0-9/]|Enter|Tab|Esc|Space|Backspace)$/i.test(clean)) return false;
+
+        // 跳过 /docs/* 长篇英文正文，避免污染 UI 漏翻采集列表
+        const el = node && (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement);
+        if (el && el.closest && el.closest('article, .devsite-article-body')) return false;
+
+        // 汉字占比高且英文词不足 2 个时视为已局部汉化文本，跳过；保留类似 "Insert images、videos或files" 的混翻串
+        const hanMatches = clean.match(/[\u4e00-\u9fff]/g);
+        if (hanMatches && hanMatches.length > 0) {
+            const hanRatio = hanMatches.length / clean.length;
+            const enWords = clean.match(/[A-Za-z]{2,}/g) || [];
+            if (hanRatio >= 0.25 || enWords.length < 2) return false;
+        }
+
+        return true;
+    }
+
+    function recordMissingTranslation(rawText, source, node) {
+        if (!shouldCollectMissing(rawText, node)) return;
+        const text = normalizeQuotes(rawText.replace(/\s+/g, ' ').trim());
+        const now = Date.now();
+        const route = getCurrentRoutePath();
+        const el = node && (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement);
+        const tag = el && el.tagName ? el.tagName.toLowerCase() : 'text';
+
+        let item = auditEntries.get(text);
+        if (!item) {
+            if (auditEntries.size >= AUDIT_MAX_ENTRIES) return;
+            item = {
+                text,
+                count: 0,
+                sources: new Set(),
+                routes: new Set(),
+                tag,
+                firstSeen: now,
+                lastSeen: now
+            };
+            auditEntries.set(text, item);
+        }
+        item.count += 1;
+        item.lastSeen = now;
+        item.sources.add(source || 'text');
+        item.routes.add(route);
+        scheduleAuditPanelRender();
+    }
+
+    function getMissingList() {
+        return Array.from(auditEntries.values())
+            .sort((a, b) => (b.count - a.count) || (b.lastSeen - a.lastSeen))
+            .map(entry => ({
+                text: entry.text,
+                count: entry.count,
+                sources: Array.from(entry.sources),
+                routes: Array.from(entry.routes),
+                tag: entry.tag
+            }));
+    }
+
+    function exportMissingJSON() {
+        const entries = getMissingList();
+        return JSON.stringify({
+            generatedAt: new Date().toISOString(),
+            version: SCRIPT_VERSION,
+            count: entries.length,
+            entries
+        }, null, 2);
+    }
+
+    function exportMissingTemplate() {
+        const entries = getMissingList();
+        const lines = entries.map(item => `    ${JSON.stringify(item.text)}: "",`);
+        return `// Google AI Studio 漏翻采集模板 (共 ${entries.length} 条, v${SCRIPT_VERSION})\n{\n${lines.join('\n')}\n}\n`;
+    }
+
+    function setAuditStatus(msg) {
+        if (auditPanelRefs && auditPanelRefs.status) {
+            auditPanelRefs.status.textContent = msg;
+        }
+    }
+
+    function copyTextToClipboard(text, successMsg) {
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text).then(
+                () => setAuditStatus(successMsg),
+                () => setAuditStatus('复制失败，请使用控制台或下载导出')
+            );
+            return true;
+        }
+        setAuditStatus('当前环境不支持剪贴板 API，请使用下载导出');
+        return false;
+    }
+
+    function triggerTextDownload(filename, content, mimeType) {
+        if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+            return false;
+        }
+        const blob = new Blob([content], { type: mimeType });
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = filename;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+        return true;
+    }
+
+    function makeAuditButton(label, onClick, variant) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = label;
+        btn.style.cssText = [
+            'border:1px solid rgba(255,255,255,0.16)',
+            `background:${variant === 'primary' ? '#2563eb' : 'rgba(255,255,255,0.08)'}`,
+            'color:#f8fafc',
+            'border-radius:6px',
+            'padding:4px 8px',
+            'font-size:12px',
+            'line-height:1.3',
+            'cursor:pointer',
+            'font-family:inherit'
+        ].join(';');
+        btn.addEventListener('click', onClick);
+        return btn;
+    }
+
+    function ensureAuditPanel() {
+        if (auditPanelRefs && auditPanelRefs.root && auditPanelRefs.root.isConnected) {
+            return auditPanelRefs;
+        }
+        if (typeof document === 'undefined' || !document.body) return null;
+
+        const root = document.createElement('div');
+        root.id = 'aistudio-zh-audit-root';
+        root.style.cssText = [
+            'position:fixed',
+            'right:16px',
+            'bottom:16px',
+            'width:380px',
+            'max-width:calc(100vw - 32px)',
+            'z-index:2147483647',
+            'background:rgba(17,24,39,0.96)',
+            'color:#f3f4f6',
+            'border:1px solid rgba(255,255,255,0.14)',
+            'border-radius:10px',
+            'box-shadow:0 12px 32px rgba(0,0,0,0.45)',
+            'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif',
+            'font-size:12px',
+            'font-variant-numeric:tabular-nums',
+            'backdrop-filter:blur(8px)'
+        ].join(';');
+
+        const header = document.createElement('div');
+        header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,0.1);';
+
+        const title = document.createElement('div');
+        title.style.cssText = 'font-weight:600;font-size:13px;color:#fff;';
+        title.textContent = 'AI Studio 漏翻采集';
+
+        const headerActions = document.createElement('div');
+        headerActions.style.cssText = 'display:flex;gap:6px;align-items:center;';
+
+        const collapseBtn = makeAuditButton('收起', () => {
+            auditPanelCollapsed = !auditPanelCollapsed;
+            renderAuditPanel();
+        });
+        const closeBtn = makeAuditButton('关闭', () => {
+            auditPanelVisible = false;
+            root.style.display = 'none';
+        });
+
+        headerActions.appendChild(collapseBtn);
+        headerActions.appendChild(closeBtn);
+        header.appendChild(title);
+        header.appendChild(headerActions);
+
+        const body = document.createElement('div');
+        body.style.cssText = 'padding:10px 12px;display:flex;flex-direction:column;gap:8px;';
+
+        const toolbar = document.createElement('div');
+        toolbar.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
+
+        const toggleBtn = makeAuditButton('采集：关闭', () => {
+            if (auditEnabled) {
+                disableAudit();
+            } else {
+                enableAudit({ openPanel: true, scanNow: true });
+            }
+        }, 'primary');
+        const scanBtn = makeAuditButton('扫描当前页', () => {
+            const added = scanPageForMissing();
+            setAuditStatus(`扫描完成，当前共采集 ${auditEntries.size} 条（本次校验后更新）`);
+            return added;
+        });
+        const copyBtn = makeAuditButton('复制模板', () => {
+            copyTextToClipboard(exportMissingTemplate(), `已复制 ${auditEntries.size} 条词典模板`);
+        });
+        const dlJsBtn = makeAuditButton('下载 .js', () => {
+            if (triggerTextDownload('aistudio-missing-translations.js', exportMissingTemplate(), 'application/javascript;charset=utf-8')) {
+                setAuditStatus(`已下载 ${auditEntries.size} 条词典模板`);
+            }
+        });
+        const dlJsonBtn = makeAuditButton('下载 .json', () => {
+            if (triggerTextDownload('aistudio-missing-report.json', exportMissingJSON(), 'application/json;charset=utf-8')) {
+                setAuditStatus(`已下载 ${auditEntries.size} 条采集报告`);
+            }
+        });
+        const clearBtn = makeAuditButton('清空', () => {
+            clearMissing();
+            setAuditStatus('已清空采集列表');
+        });
+
+        toolbar.appendChild(toggleBtn);
+        toolbar.appendChild(scanBtn);
+        toolbar.appendChild(copyBtn);
+        toolbar.appendChild(dlJsBtn);
+        toolbar.appendChild(dlJsonBtn);
+        toolbar.appendChild(clearBtn);
+
+        const filterInput = document.createElement('input');
+        filterInput.type = 'search';
+        filterInput.placeholder = '过滤已采集文案...';
+        filterInput.style.cssText = 'width:100%;box-sizing:border-box;padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);color:#fff;font-size:12px;outline:none;';
+        filterInput.addEventListener('input', () => {
+            auditFilterText = filterInput.value.trim().toLowerCase();
+            renderAuditPanel();
+        });
+
+        const list = document.createElement('div');
+        list.style.cssText = 'max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;padding-right:2px;';
+
+        const status = document.createElement('div');
+        status.style.cssText = 'color:#9ca3af;font-size:11px;min-height:16px;';
+        status.textContent = '默认关闭，快捷键 Alt+Shift+L 切换面板';
+
+        body.appendChild(toolbar);
+        body.appendChild(filterInput);
+        body.appendChild(list);
+        body.appendChild(status);
+        root.appendChild(header);
+        root.appendChild(body);
+        document.body.appendChild(root);
+
+        auditPanelRefs = { root, title, collapseBtn, toggleBtn, body, filterInput, list, status };
+        return auditPanelRefs;
+    }
+
+    function scheduleAuditPanelRender() {
+        if (!auditPanelVisible || auditRenderScheduled) return;
+        auditRenderScheduled = true;
+        setTimeout(() => {
+            auditRenderScheduled = false;
+            renderAuditPanel();
+        }, 120);
+    }
+
+    function renderAuditPanel() {
+        if (!auditPanelVisible) return;
+        const refs = ensureAuditPanel();
+        if (!refs) return;
+
+        refs.root.style.display = 'block';
+        refs.title.textContent = `AI Studio 漏翻采集 (${auditEntries.size})`;
+        refs.collapseBtn.textContent = auditPanelCollapsed ? '展开' : '收起';
+        refs.body.style.display = auditPanelCollapsed ? 'none' : 'flex';
+        refs.toggleBtn.textContent = auditEnabled ? '采集：开启' : '采集：关闭';
+        refs.toggleBtn.style.background = auditEnabled ? '#16a34a' : '#2563eb';
+
+        if (auditPanelCollapsed) return;
+
+        while (refs.list.firstChild) {
+            refs.list.removeChild(refs.list.firstChild);
+        }
+
+        const all = getMissingList();
+        const filtered = auditFilterText
+            ? all.filter(item => item.text.toLowerCase().includes(auditFilterText))
+            : all;
+
+        if (filtered.length === 0) {
+            const empty = document.createElement('div');
+            empty.style.cssText = 'color:#9ca3af;padding:12px 4px;text-align:center;';
+            empty.textContent = auditEnabled ? '当前过滤条件下暂无未翻译英文文案' : '采集已暂停，点击“采集”或“扫描当前页”开始';
+            refs.list.appendChild(empty);
+            return;
+        }
+
+        const slice = filtered.slice(0, 150);
+        for (const item of slice) {
+            const row = document.createElement('div');
+            row.title = `来源: ${item.sources.join(', ')} | 路由: ${item.routes.join(', ')} (点击复制词条)`;
+            row.style.cssText = 'display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:6px;background:rgba(255,255,255,0.05);cursor:pointer;';
+
+            const textSpan = document.createElement('span');
+            textSpan.style.cssText = 'color:#e5e7eb;word-break:break-word;flex:1;';
+            textSpan.textContent = item.text;
+
+            const badge = document.createElement('span');
+            badge.style.cssText = 'color:#93c5fd;font-size:11px;white-space:nowrap;';
+            badge.textContent = `${item.sources[0] || 'text'} · ${item.count}`;
+
+            row.addEventListener('click', () => {
+                copyTextToClipboard(`${JSON.stringify(item.text)}: "",`, '已复制单条词典模板');
+            });
+
+            row.appendChild(textSpan);
+            row.appendChild(badge);
+            refs.list.appendChild(row);
+        }
+    }
+
+    function scanPageForMissing() {
+        if (typeof document === 'undefined' || !document.body) return 0;
+        const wasEnabled = auditEnabled;
+        auditEnabled = true;
+        const before = auditEntries.size;
+
+        const walker = document.createTreeWalker(
+            document.body,
+            NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+            {
+                acceptNode: function (node) {
+                    if (node.nodeType === Node.ELEMENT_NODE && node.matches && node.matches(SKIP_ELEMENT_SELECTOR)) {
+                        return NodeFilter.FILTER_REJECT;
+                    }
+                    if (node.nodeType === Node.TEXT_NODE && shouldSkipTextNode(node)) {
+                        return NodeFilter.FILTER_SKIP;
+                    }
+                    return NodeFilter.FILTER_ACCEPT;
+                }
+            },
+            false
+        );
+
+        const inspectNode = (node) => {
+            if (!node) return;
+            if (node.nodeType === Node.ELEMENT_NODE) {
+                for (const attr of TRANSLATABLE_ATTRS) {
+                    const value = node.getAttribute(attr);
+                    if (!value) continue;
+                    const translated = lookupTranslation(value);
+                    if (!translated) {
+                        recordMissingTranslation(value, `attr:${attr}`, node);
+                    }
+                }
+            } else if (node.nodeType === Node.TEXT_NODE) {
+                const coreText = (node.nodeValue || '').trim();
+                if (!coreText) return;
+                const translated = lookupTranslation(coreText);
+                if (!translated) {
+                    recordMissingTranslation(coreText, 'text', node);
+                }
+            }
+        };
+
+        inspectNode(document.body);
+        let current;
+        while ((current = walker.nextNode())) {
+            inspectNode(current);
+        }
+
+        auditEnabled = wasEnabled;
+        renderAuditPanel();
+        return auditEntries.size - before;
+    }
+
+    function enableAudit(options = {}) {
+        const { openPanel = true, scanNow = true } = options;
+        auditEnabled = true;
+        try {
+            if (typeof localStorage !== 'undefined') {
+                localStorage.setItem(AUDIT_STORAGE_KEY, '1');
+            }
+        } catch (_) {}
+        if (openPanel) {
+            auditPanelVisible = true;
+            auditPanelCollapsed = false;
+            ensureAuditPanel();
+        }
+        if (scanNow) {
+            scanPageForMissing();
+        } else {
+            renderAuditPanel();
+        }
+        setAuditStatus(`采集已开启，当前共 ${auditEntries.size} 条`);
+    }
+
+    function disableAudit() {
+        auditEnabled = false;
+        try {
+            if (typeof localStorage !== 'undefined') {
+                localStorage.removeItem(AUDIT_STORAGE_KEY);
+            }
+        } catch (_) {}
+        renderAuditPanel();
+        setAuditStatus('采集已关闭');
+    }
+
+    function toggleAuditPanel() {
+        if (!auditPanelVisible) {
+            auditPanelVisible = true;
+            auditPanelCollapsed = false;
+            if (!auditEnabled) {
+                enableAudit({ openPanel: true, scanNow: true });
+            } else {
+                ensureAuditPanel();
+                renderAuditPanel();
+            }
+        } else {
+            auditPanelVisible = false;
+            if (auditPanelRefs && auditPanelRefs.root) {
+                auditPanelRefs.root.style.display = 'none';
+            }
+        }
+    }
+
+    function clearMissing() {
+        auditEntries.clear();
+        renderAuditPanel();
     }
 
     /**
@@ -2664,6 +3359,9 @@
                     attrCache.set(attr, translated);
                 } else {
                     attrCache.set(attr, value);
+                    if (auditEnabled && !translated) {
+                        recordMissingTranslation(value, `attr:${attr}`, node);
+                    }
                 }
             }
             return;
@@ -2695,16 +3393,22 @@
                 lastHandledText.set(node, node.nodeValue);
             } else {
                 lastHandledText.set(node, originalText);
+                if (auditEnabled) {
+                    recordMissingTranslation(coreText, 'text', node);
+                }
             }
         }
     }
 
     /**
-     * 遍历并翻译
+     * 遍历并翻译（入口校验一次祖先，内部元素使用 O(1) matches 提升遍历性能）
      */
     function walkAndTranslate(rootNode) {
         if (!rootNode) return;
         if (rootNode.nodeType === Node.ELEMENT_NODE && shouldSkipElement(rootNode)) {
+            return;
+        }
+        if (rootNode.nodeType === Node.TEXT_NODE && shouldSkipTextNode(rootNode)) {
             return;
         }
 
@@ -2713,7 +3417,7 @@
             NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
             {
                 acceptNode: function (node) {
-                    if (node.nodeType === Node.ELEMENT_NODE && shouldSkipElement(node)) {
+                    if (node.nodeType === Node.ELEMENT_NODE && node.matches && node.matches(SKIP_ELEMENT_SELECTOR)) {
                         return NodeFilter.FILTER_REJECT;
                     }
                     if (node.nodeType === Node.TEXT_NODE && shouldSkipTextNode(node)) {
@@ -2750,6 +3454,16 @@
 
     let mutationTimeout;
     let pendingMutations = [];
+    let lastObservedHref = '';
+
+    function scheduleFullSweep() {
+        setTimeout(() => {
+            translateDocumentTitle();
+            if (document.body) {
+                walkAndTranslate(document.body);
+            }
+        }, 50);
+    }
 
     const observer = new MutationObserver((mutations) => {
         pendingMutations.push(...mutations);
@@ -2757,6 +3471,13 @@
         mutationTimeout = setTimeout(() => {
             const batchMutations = pendingMutations;
             pendingMutations = [];
+
+            try {
+                if (location.href !== lastObservedHref) {
+                    lastObservedHref = location.href;
+                    scheduleFullSweep();
+                }
+            } catch (_) {}
 
             const addedRoots = new Set();
             const attrTargets = new Set();
@@ -2800,14 +3521,72 @@
         }, 32);
     });
 
+    function exposePublicApi() {
+        const api = {
+            version: SCRIPT_VERSION,
+            lookup: lookupTranslation,
+            translatePricingLine,
+            translateModelName,
+            enableAudit,
+            disableAudit,
+            togglePanel: toggleAuditPanel,
+            scanPage: scanPageForMissing,
+            getMissing: getMissingList,
+            exportJSON: exportMissingJSON,
+            exportTemplate: exportMissingTemplate,
+            copyTemplate: () => copyTextToClipboard(exportMissingTemplate(), `已复制 ${auditEntries.size} 条词典模板`),
+            downloadJSON: () => triggerTextDownload('aistudio-missing-report.json', exportMissingJSON(), 'application/json;charset=utf-8'),
+            downloadTemplate: () => triggerTextDownload('aistudio-missing-translations.js', exportMissingTemplate(), 'application/javascript;charset=utf-8'),
+            clearMissing,
+            getStats: () => ({
+                version: SCRIPT_VERSION,
+                translationsCount: Object.keys(translations).length,
+                regexCount: regexReplacements.length,
+                cacheSize: translationCache.size,
+                auditEnabled,
+                missingCount: auditEntries.size
+            })
+        };
+
+        try {
+            pageWindow.__aistudioZh = api;
+        } catch (_) {}
+        try {
+            if (typeof window !== 'undefined' && window !== pageWindow) {
+                window.__aistudioZh = api;
+            }
+        } catch (_) {}
+    }
+
     let initDone = false;
     function init() {
         if (initDone || !document.body) return;
         initDone = true;
 
+        try {
+            lastObservedHref = location.href;
+        } catch (_) {}
+
+        try {
+            if (
+                (location.hash && location.hash.includes('zh-audit')) ||
+                (typeof localStorage !== 'undefined' && localStorage.getItem(AUDIT_STORAGE_KEY) === '1')
+            ) {
+                auditEnabled = true;
+                auditPanelVisible = true;
+            }
+        } catch (_) {}
+
+        exposePublicApi();
+
         translateDocumentTitle();
         walkAndTranslate(document.body);
         observer.observe(document.body, observerConfig);
+
+        if (auditEnabled && auditPanelVisible) {
+            ensureAuditPanel();
+            renderAuditPanel();
+        }
 
         const titleEl = document.querySelector('title');
         if (titleEl) {
@@ -2816,28 +3595,57 @@
         }
 
         const onRouteChange = () => {
-            setTimeout(() => {
-                translateDocumentTitle();
-                walkAndTranslate(document.body);
-            }, 50);
+            try {
+                lastObservedHref = location.href;
+            } catch (_) {}
+            scheduleFullSweep();
         };
 
         window.addEventListener('popstate', onRouteChange);
-        const rawPushState = history.pushState;
-        const rawReplaceState = history.replaceState;
-        if (typeof rawPushState === 'function') {
-            history.pushState = function () {
-                const res = rawPushState.apply(this, arguments);
-                onRouteChange();
-                return res;
-            };
-        }
-        if (typeof rawReplaceState === 'function') {
-            history.replaceState = function () {
-                const res = rawReplaceState.apply(this, arguments);
-                onRouteChange();
-                return res;
-            };
+        window.addEventListener('hashchange', onRouteChange);
+        window.addEventListener('keydown', (event) => {
+            if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyL') {
+                event.preventDefault();
+                toggleAuditPanel();
+            }
+        });
+
+        try {
+            const targetHistory = pageWindow.history || history;
+            const rawPushState = targetHistory && targetHistory.pushState;
+            const rawReplaceState = targetHistory && targetHistory.replaceState;
+            if (typeof rawPushState === 'function') {
+                targetHistory.pushState = function () {
+                    const res = rawPushState.apply(this, arguments);
+                    onRouteChange();
+                    return res;
+                };
+            }
+            if (typeof rawReplaceState === 'function') {
+                targetHistory.replaceState = function () {
+                    const res = rawReplaceState.apply(this, arguments);
+                    onRouteChange();
+                    return res;
+                };
+            }
+        } catch (_) {}
+
+        if (typeof GM_registerMenuCommand === 'function') {
+            try {
+                GM_registerMenuCommand('打开/关闭 漏翻采集面板 (Alt+Shift+L)', toggleAuditPanel);
+                GM_registerMenuCommand('立即扫描当前页面漏翻', () => {
+                    auditPanelVisible = true;
+                    enableAudit({ openPanel: true, scanNow: true });
+                });
+                GM_registerMenuCommand('导出漏翻词典模板 (.js)', () => {
+                    if (!auditEntries.size) {
+                        scanPageForMissing();
+                    }
+                    if (!triggerTextDownload('aistudio-missing-translations.js', exportMissingTemplate(), 'application/javascript;charset=utf-8')) {
+                        copyTextToClipboard(exportMissingTemplate(), `已复制 ${auditEntries.size} 条词典模板`);
+                    }
+                });
+            } catch (_) {}
         }
     }
 
